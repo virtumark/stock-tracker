@@ -1,0 +1,7 @@
+After login URL: https://app.boneek.net/login
+Could not open https://app.boneek.net/dropshipping/find-products: Page.goto: Timeout 45000ms exceeded.
+Call log:
+  - navigating to "https://app.boneek.net/dropshipping/find-products", waiting until "networkidle"
+
+
+No product list found in JSON traffic. Saved data/discover_page.html. Re-run with the stock page URL, e.g. python discover.py https://app.boneek.net/products
