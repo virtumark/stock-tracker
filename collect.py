@@ -141,6 +141,9 @@ def from_boneek(s):
             except Exception:
                 return None
             m = re.search(r"([\d,]+)\s+available in stock", d)
+            if not m and pid == ids[0]:
+                i = d.lower().find("available")
+                print("detail snippet", d[max(0,i-200):i+200] if i>=0 else d[:500])
             t = re.search(r"<title>([^<]+)</title>", d)
             name = re.sub(r"\s*[-|].*$", "", t.group(1)).strip() if t else pid
             return {"id": pid, "name": name, "stock": m.group(1) if m else None}
