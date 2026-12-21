@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Tracker</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--mute:#6b6a64;--line:#e4e2da;--accent:#c2410c;--good:#15803d;--bad:#b91c1c;--warn:#b45309}
+@media (prefers-color-scheme:dark){:root{--bg:#171715;--card:#222220;--ink:#efede6;--mute:#9a988f;--line:#34332f;--accent:#fb923c;--good:#4ade80;--bad:#f87171;--warn:#fbbf24}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Hind Siliguri","Noto Sans Bengali",sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 2px;font-weight:600}
+.sub{color:var(--mute);font-size:13px;margin-bottom:18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.c b{display:block;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.c span{color:var(--mute);font-size:12.5px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.bar input,.bar select{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
+.bar input{flex:1;min-width:160px}
+.tabs{display:flex;gap:4px}
+.tabs button{background:var(--card);color:var(--ink);border:1px solid var(--line);padding:8px 12px;border-radius:8px;cursor:pointer;font:inherit}
+.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.tw{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:860px}
+th,td{padding:9px 12px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+th{font-size:12px;color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--card)}
+td:nth-child(1),td:nth-child(2),th:nth-child(1),th:nth-child(2){text-align:left}
+td:nth-child(2){white-space:normal;min-width:200px}
+tr:last-child td{border-bottom:0}
+.up{color:var(--good)}.dn{color:var(--bad)}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;border:1px solid var(--line)}
+.pill.out{color:var(--bad);border-color:var(--bad)}.pill.critical{color:var(--warn);border-color:var(--warn)}.pill.ok{color:var(--good);border-color:var(--good)}
+.note{color:var(--mute);font-size:12.5px;margin-top:10px}
+.empty{padding:40px;text-align:center;color:var(--mute)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="title">Stock Tracker</h1>
+  <div class="sub" id="sub">লোড হচ্ছে...</div>
+  <div class="cards" id="cards"></div>
+  <div class="bar">
+    <input id="q" placeholder="প্রোডাক্ট খুঁজুন (নাম বা ID)">
+    <select id="sort">
+      <option value="fast">সবচেয়ে দ্রুত স্টক যাচ্ছে (আগে)</option>
+      <option value="slow">সবচেয়ে ধীরে স্টক যাচ্ছে (আগে)</option>
+      <option value="left">স্টক শেষ হতে সবচেয়ে কম দিন বাকি</option>
+      <option value="drop">সবচেয়ে বেশি স্টক কমেছে (সময়ের মধ্যে)</option>
+      <option value="in">সবচেয়ে বেশি নতুন স্টক এসেছে</option>
+      <option value="most">বর্তমানে সবচেয়ে বেশি স্টক</option>
+      <option value="least">বর্তমানে সবচেয়ে কম স্টক</option>
+      <option value="name">নাম (A-Z)</option>
+    </select>
+    <select id="flt">
+      <option value="all">সব প্রোডাক্ট</option>
+      <option value="critical">শিগগির শেষ হবে</option>
+      <option value="out">স্টক আউট</option>
+      <option value="moving">যেগুলো বিক্রি হচ্ছে</option>
+    </select>
+    <div class="tabs" id="tabs">
+      <button data-w="d1">1 দিন</button><button data-w="d7" class="on">7 দিন</button><button data-w="d30">30 দিন</button>
+    </div>
+  </div>
+  <div class="tw"><table>
+    <thead><tr>
+      <th>#</th><th>প্রোডাক্ট</th><th>এখন</th><th id="hBefore">আগে</th><th>পরিবর্তন</th>
+      <th>নতুন এসেছে</th><th>বের হয়েছে</th><th>প্রতিদিন যাচ্ছে</th><th>কত দিন চলবে</th><th>অবস্থা</th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <div class="note" id="note"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let D=null,W="d7";
+const f=n=>n==null?"-":Number(n).toLocaleString("en-US");
+const sg=n=>n==null?"-":(n>0?"+":"")+f(n);
+const lbl={out:"স্টক আউট",critical:"শিগগির শেষ",ok:"ঠিক আছে"};
+const wname={d1:"1 দিন",d7:"7 দিন",d30:"30 দিন"};
+let started=false;
+function load(){fetch("data/stock.json?t="+Date.now()).then(r=>r.json()).then(d=>{D=d;if(!started){started=true;init();}else{header();render();}})
+  .catch(()=>{if(!started)$("sub").textContent="ডেটা পাওয়া যায়নি। প্রথম collect চালানোর পর এখানে দেখা যাবে।";});}
+load();setInterval(load,15*60*1000); // auto refresh every 15 minutes, no manual reload needed
+function header(){const dt=new Date(D.updated);$("sub").textContent="সর্বশেষ আপডেট: "+dt.toLocaleString("en-GB")+"  |  নিজে নিজে আপডেট হয় প্রতি 15 মিনিটে  |  স্ন্যাপশট: "+D.snapshots;}
+function init(){
+  $("title").textContent=(D.source||"")+" Stock Tracker";
+  header();
+  ["q","sort","flt"].forEach(i=>$(i).addEventListener("input",render));
+  $("tabs").addEventListener("click",e=>{if(!e.target.dataset.w)return;W=e.target.dataset.w;
+    [...$("tabs").children].forEach(b=>b.classList.toggle("on",b.dataset.w===W));render();});
+  render();
+}
+function render(){
+  const S=D.summary;
+  $("cards").innerHTML=[
+    [S.products,"মোট প্রোডাক্ট"],[S.total_stock,"মোট স্টক (পিস)"],
+    [S[W+"_in"],wname[W]+"-এ নতুন এসেছে"],[S[W+"_out"],wname[W]+"-এ বের হয়েছে"],
+    [S.critical,"শিগগির শেষ হবে"],[S.out_of_stock,"স্টক আউট"]
+  ].map(([v,l])=>`<div class="c"><b>${f(v)}</b><span>${l}</span></div>`).join("");
+  $("hBefore").textContent=wname[W]+" আগে";
+  const q=$("q").value.trim().toLowerCase(),flt=$("flt").value,sort=$("sort").value;
+  let P=D.products.filter(p=>(!q||(p.name+" "+p.id).toLowerCase().includes(q)));
+  if(flt==="critical")P=P.filter(p=>p.status==="critical");
+  if(flt==="out")P=P.filter(p=>p.status==="out");
+  if(flt==="moving")P=P.filter(p=>p.velocity>0);
+  const big=1e9,dl=p=>p.days_left==null?big:p.days_left;
+  const sorters={fast:(a,b)=>b[W].per_day-a[W].per_day||0,slow:(a,b)=>(a[W].per_day||0)-(b[W].per_day||0),
+    left:(a,b)=>dl(a)-dl(b),drop:(a,b)=>(a[W].change??0)-(b[W].change??0),in:(a,b)=>b[W].in-a[W].in,
+    most:(a,b)=>b.stock-a.stock,least:(a,b)=>a.stock-b.stock,name:(a,b)=>a.name.localeCompare(b.name)};
+  P.sort(sorters[sort]);
+  if(!P.length){$("rows").innerHTML='<tr><td colspan="10" class="empty">কিছু পাওয়া যায়নি</td></tr>';return;}
+  $("rows").innerHTML=P.map((p,i)=>{const w=p[W];
+    const ch=w.change==null?"-":`<span class="${w.change>0?"up":w.change<0?"dn":""}">${sg(w.change)}</span>`;
+    return `<tr><td>${i+1}</td><td>${esc(p.name)}<br><small style="color:var(--mute)">${esc(p.id)}${p.price?" | "+f(p.price)+" TK":""}</small></td>
+    <td><b>${f(p.stock)}</b></td><td>${f(w.before)}</td><td>${ch}</td>
+    <td class="up">${w.in?"+"+f(w.in):"-"}</td><td class="dn">${w.out?"-"+f(w.out):"-"}</td>
+    <td>${w.per_day==null?"-":f(w.per_day)}</td>
+    <td>${p.status==="out"?"0":p.days_left==null?"-":f(p.days_left)+" দিন"}</td>
+    <td><span class="pill ${p.status}">${lbl[p.status]}</span></td></tr>`}).join("");
+  const partial=D.products[0][W].partial;
+  $("note").textContent=partial?"সতর্কতা: "+wname[W]+" আগের পুরো ডেটা এখনো জমেনি। এখন পর্যন্ত যতটুকু জমেছে তা দিয়ে হিসাব দেখানো হচ্ছে।":
+    "'নতুন এসেছে' মানে দুই স্ন্যাপশটের মধ্যে স্টক বেড়েছে, 'বের হয়েছে' মানে কমেছে। কত দিন চলবে = এখনকার স্টক / প্রতিদিন যাচ্ছে।";
+}
+function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+</script>
+</body>
+</html>
