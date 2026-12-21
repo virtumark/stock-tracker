@@ -119,7 +119,7 @@ def from_boneek(s):
     # ONLY Dropshipping > Find Products catalog; stock on detail pages
     out, seen = [], set()
     page=1
-    while page<80:
+    while page<60:
         try:
             r = get(s, f"https://app.boneek.net/dropshipping/find-products?page={page}")
         except Exception as e:
@@ -143,7 +143,7 @@ def from_boneek(s):
                 d = get(s, f"https://app.boneek.net/dropshipping/{pid}/details").text
             except Exception:
                 return None
-            m = re.search(r"([\d,]+)\s+available in stock", d)
+            m = re.search(r"([\d,]+)(?:<!-- -->)?\s+available in stock", d)
             if not m and pid == ids[0]:
                 i = d.lower().find("available")
                 print("detail snippet", d[max(0,i-200):i+200] if i>=0 else d[:500])
