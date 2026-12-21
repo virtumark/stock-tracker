@@ -108,15 +108,18 @@ def main():
         fill_login_form(page, LOGIN, email, pw)
         page.wait_for_timeout(2500)
         report.append("After login URL: " + page.url)
-        # visit pages that look relevant + any the user passed in
-        hrefs = page.eval_on_selector_all("a[href]", "els => els.map(e => e.href)")
-        host = urlparse(LOGIN).netloc
-        cand = [h for h in dict.fromkeys(hrefs) if urlparse(h).netloc == host and any(w in h.lower() for w in PAGE_WORDS)]
-        for u in extra + cand[:12]:
+        # ONLY Boneek Dropshipping > Find Products catalog, never store/published products
+        for u in ["https://app.boneek.net/dropshipping/find-products"]:
             try:
                 page.goto(u, wait_until="networkidle", timeout=45000)
                 page.wait_for_timeout(1500)
                 report.append("Visited " + u)
+                # open first catalog product so its stock detail traffic is captured
+                links = page.eval_on_selector_all("a[href*='/dropshipping/'][href*='/details']", "els => els.map(e => e.href)")
+                if links:
+                    page.goto(links[0], wait_until="networkidle", timeout=45000)
+                    page.wait_for_timeout(1500)
+                    report.append("Visited detail " + links[0])
             except Exception as e:
                 report.append(f"Could not open {u}: {e}")
         if not found:
