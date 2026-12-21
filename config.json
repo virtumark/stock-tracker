@@ -1,0 +1,55 @@
+{
+  "source_name": "Boneek",
+  "adapter": "json_api",
+  "json_api": {
+    "url": "https://app.boneek.net/CHANGE_ME_PRODUCTS_ENDPOINT",
+    "method": "GET",
+    "page_param": "page",
+    "first_page": 1,
+    "max_pages": 200,
+    "items_path": "data",
+    "fields": {
+      "id": "id",
+      "name": "name",
+      "stock": "stock",
+      "price": "price",
+      "image": "image",
+      "category": "category"
+    }
+  },
+  "html": {
+    "url": "https://app.boneek.net/CHANGE_ME_PRODUCTS_PAGE",
+    "page_param": "page",
+    "first_page": 1,
+    "max_pages": 100,
+    "item_selector": ".product-card",
+    "fields": {
+      "id": {
+        "selector": ".product-card",
+        "attr": "data-id"
+      },
+      "name": {
+        "selector": ".title"
+      },
+      "stock": {
+        "selector": ".stock"
+      },
+      "price": {
+        "selector": ".price"
+      }
+    }
+  },
+  "csv": {
+    "path": "data/manual_import.csv",
+    "columns": {
+      "id": "id",
+      "name": "name",
+      "stock": "stock",
+      "price": "price"
+    }
+  },
+  "low_stock_days": 3,
+  "keep_days": 120,
+  "login_url": "https://app.boneek.net/login",
+  "login_api": null
+}
