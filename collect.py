@@ -118,12 +118,15 @@ def from_html(s):
 def from_boneek(s):
     # ONLY Dropshipping > Find Products catalog; stock on detail pages
     out, seen = [], set()
-    for page in range(1, 80):
+    page=1
+    while page<80:
         try:
             r = get(s, f"https://app.boneek.net/dropshipping/find-products?page={page}")
         except Exception as e:
             print("stop", page, e); break
         html = r.text
+        if "/login" in r.url:
+            print("relogin"); authenticate(s, CFG); continue
         print("catalog", page, r.status_code, len(html), r.url)
         i = html.find("details")
         print("snippet", html[max(0,i-300):i+100] if i>=0 else html[:500])
@@ -149,7 +152,7 @@ def from_boneek(s):
             return {"id": pid, "name": name, "stock": m.group(1) if m else None}
         with ThreadPoolExecutor(10) as ex:
             out += [r for r in ex.map(one, ids) if r]
-        print(f"page {page}: {len(out)} products")
+        print(f"page {page}: {len(out)} products"); page+=1
     return out
 
 
