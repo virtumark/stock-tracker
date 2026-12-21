@@ -1,0 +1,34 @@
+name: Learn Boneek (run once)
+
+on:
+  workflow_dispatch:
+    inputs:
+      extra_page:
+        description: "Optional: the Boneek page that shows your product stock"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt && python -m playwright install --with-deps chromium
+      - name: Log in and learn the product list
+        env:
+          BONEEK_EMAIL: ${{ secrets.BONEEK_EMAIL }}
+          BONEEK_PASSWORD: ${{ secrets.BONEEK_PASSWORD }}
+        run: python discover.py ${{ github.event.inputs.extra_page }} | tee discover_report.txt
+      - name: Save what was learned
+        run: |
+          git config user.name "stock-bot"
+          git config user.email "stock-bot@users.noreply.github.com"
+          mkdir -p data && mv discover_report.txt data/discover_report.txt
+          git add config.json data
+          git diff --cached --quiet || (git commit -m "learned boneek endpoint" && git pull --rebase -q && git push)
