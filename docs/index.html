@@ -6,7 +6,7 @@
 <title>Stock Tracker</title>
 <style>
 :root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--mute:#6b6a64;--line:#e4e2da;--accent:#c2410c;--good:#15803d;--bad:#b91c1c;--warn:#b45309}
-@media (prefers-color-scheme:dark){:root{--bg:#171715;--card:#222220;--ink:#efede6;--mute:#9a988f;--line:#34332f;--accent:#fb923c;--good:#4ade80;--bad:#f87171;--warn:#fbbf24}}
+html.dark{--bg:#171715;--card:#222220;--ink:#efede6;--mute:#9a988f;--line:#34332f;--accent:#fb923c;--good:#4ade80;--bad:#f87171;--warn:#fbbf24}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Hind Siliguri","Noto Sans Bengali",sans-serif}
 .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
@@ -41,7 +41,7 @@ tr:last-child td{border-bottom:0}
   <h1 id="title">Stock Tracker</h1>
   <div class="sub" id="sub">লোড হচ্ছে...</div>
   <div class="cards" id="cards"></div>
-  <div class="bar">
+  <div class="bar"><button id="theme">Dark/Light</button><button id="lang">বাংলা/English</button><input type="date" id="from"><input type="date" id="to"></div><div class="bar">
     <input id="q" placeholder="প্রোডাক্ট খুঁজুন (নাম বা ID)">
     <select id="sort">
       <option value="fast">সবচেয়ে দ্রুত স্টক যাচ্ছে (আগে)</option>
@@ -60,7 +60,7 @@ tr:last-child td{border-bottom:0}
       <option value="moving">যেগুলো বিক্রি হচ্ছে</option>
     </select>
     <div class="tabs" id="tabs">
-      <button data-w="d1">1 দিন</button><button data-w="d7" class="on">7 দিন</button><button data-w="d30">30 দিন</button>
+      <button data-w="d1">1 দিন</button><button data-w="d3">3 দিন</button><button data-w="d7">7 দিন</button><button data-w="d15">15 দিন</button><button data-w="d30">30 দিন</button><button data-w="d90">90 দিন</button><button data-w="d180">180 দিন</button><button data-w="d365">365 দিন</button><button data-w="custom">Custom</button>
     </div>
   </div>
   <div class="tw"><table>
@@ -78,7 +78,7 @@ let D=null,W="d7";
 const f=n=>n==null?"-":Number(n).toLocaleString("en-US");
 const sg=n=>n==null?"-":(n>0?"+":"")+f(n);
 const lbl={out:"স্টক আউট",critical:"শিগগির শেষ",ok:"ঠিক আছে"};
-const wname={d1:"1 দিন",d7:"7 দিন",d30:"30 দিন"};
+const wname={d1:"1 দিন",d3:"3 দিন",d7:"7 দিন",d15:"15 দিন",d30:"30 দিন",d90:"90 দিন",d180:"180 দিন",d365:"365 দিন",custom:"Custom"};
 let started=false;
 function load(){fetch("data/stock.json?t="+Date.now()).then(r=>r.json()).then(d=>{D=d;if(!started){started=true;init();}else{header();render();}})
   .catch(()=>{if(!started)$("sub").textContent="ডেটা পাওয়া যায়নি। প্রথম collect চালানোর পর এখানে দেখা যাবে।";});}
@@ -87,12 +87,15 @@ function header(){const dt=new Date(D.updated);$("sub").textContent="সর্�
 function init(){
   $("title").textContent=(D.source||"")+" Stock Tracker";
   header();
-  ["q","sort","flt"].forEach(i=>$(i).addEventListener("input",render));
+  ["q","sort","flt","from","to"].forEach(i=>$(i).addEventListener("input",render));
   $("tabs").addEventListener("click",e=>{if(!e.target.dataset.w)return;W=e.target.dataset.w;
     [...$("tabs").children].forEach(b=>b.classList.toggle("on",b.dataset.w===W));render();});
+  $("theme").onclick=()=>document.documentElement.classList.toggle("dark");
+  $("lang").onclick=()=>{document.documentElement.lang=document.documentElement.lang==="bn"?"en":"bn";alert(document.documentElement.lang==="en"?"Language: English (labels switching in progress)":"ভাষা: বাংলা");};
   render();
 }
 function render(){
+  if(W==="custom"){const a=$("from").value,b=$("to").value;D.products.forEach(p=>{const h=p.history||[];const before=[...h].reverse().find(x=>x[0]<=a),after=[...h].reverse().find(x=>x[0]<=b);let inn=0,out=0,prev=null;h.filter(x=>x[0]>=a&&x[0]<=b).forEach(x=>{if(prev!=null){const d=x[1]-prev;d>0?inn+=d:out+=-d}prev=x[1]});const span=Math.max(1,(new Date(b)-new Date(a))/864e5);p.custom={before:before?before[1]:null,change:before&&after?after[1]-before[1]:null,in:inn,out:out,per_day:out/span,partial:!before};});D.summary.custom_in=D.products.reduce((s,p)=>s+p.custom.in,0);D.summary.custom_out=D.products.reduce((s,p)=>s+p.custom.out,0);}
   const S=D.summary;
   $("cards").innerHTML=[
     [S.products,"মোট প্রোডাক্ট"],[S.total_stock,"মোট স্টক (পিস)"],
