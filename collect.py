@@ -119,7 +119,10 @@ def from_boneek(s):
     # ONLY Dropshipping > Find Products catalog; stock on detail pages
     out, seen = [], set()
     for page in range(1, 80):
-        r = get(s, f"https://app.boneek.net/dropshipping/find-products?page={page}")
+        try:
+            r = get(s, f"https://app.boneek.net/dropshipping/find-products?page={page}")
+        except Exception as e:
+            print("stop", page, e); break
         html = r.text
         print("catalog", page, r.status_code, len(html), r.url)
         i = html.find("details")
