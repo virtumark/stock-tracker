@@ -1,6 +1,6 @@
 {
   "source_name": "Boneek",
-  "adapter": "json_api",
+  "adapter": "boneek",
   "json_api": {
     "url": "https://app.boneek.net/CHANGE_ME_PRODUCTS_ENDPOINT",
     "method": "GET",

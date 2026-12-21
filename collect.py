@@ -115,6 +115,26 @@ def from_html(s):
     return out
 
 
+def from_boneek(s):
+    # ONLY Dropshipping > Find Products catalog; stock on detail pages
+    out, seen = [], set()
+    for page in range(1, 80):
+        html = get(s, f"https://app.boneek.net/dropshipping/find-products?page={page}").text
+        ids = list(dict.fromkeys(re.findall(r"/dropshipping/([0-9a-f-]{36})/details", html)))
+        ids = [i for i in ids if i not in seen]
+        if not ids:
+            break
+        for pid in ids:
+            seen.add(pid)
+            d = get(s, f"https://app.boneek.net/dropshipping/{pid}/details").text
+            m = re.search(r"([\d,]+)\s+available in stock", d)
+            t = re.search(r"<title>([^<]+)</title>", d)
+            name = re.sub(r"\s*[-|].*$", "", t.group(1)).strip() if t else pid
+            out.append({"id": pid, "name": name, "stock": m.group(1) if m else None})
+        print(f"page {page}: {len(out)} products")
+    return out
+
+
 def from_csv():
     c = CFG["csv"]
     out = []
@@ -126,7 +146,9 @@ def from_csv():
 
 def main():
     adapter = (sys.argv[1] if len(sys.argv) > 1 else CFG["adapter"])
-    if adapter == "json_api":
+    if adapter == "boneek":
+        rows = from_boneek(session())
+    elif adapter == "json_api":
         rows = from_json_api(session())
     elif adapter == "html":
         rows = from_html(session())
