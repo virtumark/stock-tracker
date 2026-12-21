@@ -101,6 +101,7 @@ def main():
             if resp.request.method == "POST" and resp.url == login_req.get("login_api", {}).get("url"):
                 login_req["has_token"] = bool(find_token(data))
             for path, items in find_lists(data):
+                report.append(f"JSON {resp.request.method} {resp.url} path={path} n={len(items)} keys={list(flatten(items[0]))[:20]}")
                 sc, fields = score(items)
                 if sc:
                     found.append((sc, resp.url, path, fields, resp.request.method, len(items)))
