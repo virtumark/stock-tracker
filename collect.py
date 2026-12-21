@@ -150,7 +150,12 @@ def from_boneek(s):
             t = re.search(r"<h1[^>]*>([^<]+)</h1>", d) or re.search(r'property="og:title" content="([^"]+)"', d) or re.search(r"<title>([^<]+)</title>", d)
             name = re.sub(r"\s*[-|].*$", "", t.group(1)).strip() if t else pid
             if name.lower() in ("product details", "details", ""):
-                print("name snippet", d[d.find("available in stock")-800:d.find("available in stock")])
+                txt = re.sub(r"<[^>]+>", "\n", d)
+                lines = [x.strip() for x in txt.splitlines() if x.strip()]
+                i = next((j for j,x in enumerate(lines) if "available in stock" in x), 0)
+                cand = [x for x in lines[max(0,i-6):i] if len(x) > 3 and x.lower() not in ("product details",)]
+                name = cand[-1] if cand else pid
+                print("name", name)
             return {"id": pid, "name": name, "stock": m.group(1) if m else None}
         with ThreadPoolExecutor(10) as ex:
             out += [r for r in ex.map(one, ids) if r]
