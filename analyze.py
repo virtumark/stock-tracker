@@ -8,7 +8,7 @@ ROOT = Path(__file__).parent
 CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 SNAP = ROOT / "data" / "snapshots.jsonl"
 OUT = ROOT / "docs" / "data" / "stock.json"
-WINDOWS = {"d1": 1, "d7": 7, "d30": 30}
+WINDOWS = {"d1":1,"d3":3,"d7":7,"d15":15,"d30":30,"d90":90,"d180":180,"d365":365}
 
 
 def load():
@@ -24,7 +24,7 @@ def load():
 
 
 def prune(snaps):
-    cut = datetime.now(timezone.utc) - timedelta(days=CFG.get("keep_days", 120))
+    cut = datetime.now(timezone.utc) - timedelta(days=CFG.get("keep_days", 400))
     keep = [s for s in snaps if s["dt"] >= cut] or snaps[-1:]
     if len(keep) != len(snaps):
         with open(SNAP, "w", encoding="utf-8") as f:
@@ -105,6 +105,11 @@ def main():
             p["status"] = "critical" if p["days_left"] <= low_days else "ok"
         else:
             p["days_left"], p["status"] = None, "ok"
+        hist={}
+        for s in snaps:
+            it=s["items"].get(pid)
+            if it: hist[s["dt"].date().isoformat()]=it["s"]
+        p["history"]=[[k,v] for k,v in sorted(hist.items())]
         products.append(p)
 
     for rank, p in enumerate(sorted(products, key=lambda x: -x["velocity"]), 1):
