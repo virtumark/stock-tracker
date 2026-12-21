@@ -153,8 +153,8 @@ def from_boneek(s):
                 txt = re.sub(r"<[^>]+>", "\n", d)
                 lines = [x.strip() for x in txt.splitlines() if x.strip()]
                 i = next((j for j,x in enumerate(lines) if "available in stock" in x), 0)
-                cand = [x for x in lines[max(0,i-6):i] if len(x) > 3 and x.lower() not in ("product details",)]
-                name = cand[-1] if cand else pid
+                cand = [x for x in lines[max(0,i-10):i] if len(x) > 3 and x.lower() not in ("product details",) and not re.fullmatch(r"[0-9a-f-]{20,}|[\d,]+", x) and re.search(r"[A-Za-z]{3}", x)]
+                name = max(cand, key=len) if cand else pid
                 print("name", name)
             return {"id": pid, "name": name, "stock": m.group(1) if m else None}
         with ThreadPoolExecutor(10) as ex:
