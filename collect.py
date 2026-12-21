@@ -128,15 +128,21 @@ def from_boneek(s):
         print("hrefs", re.findall(r'href="([^"]*dropshipping[^"]*)"', html)[:5])
         ids = list(dict.fromkeys(re.findall(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", html)))
         ids = [i for i in ids if i not in seen]
+        seen.update(ids)
         if not ids:
             break
-        for pid in ids:
-            seen.add(pid)
-            d = get(s, f"https://app.boneek.net/dropshipping/{pid}/details").text
+        from concurrent.futures import ThreadPoolExecutor
+        def one(pid):
+            try:
+                d = get(s, f"https://app.boneek.net/dropshipping/{pid}/details").text
+            except Exception:
+                return None
             m = re.search(r"([\d,]+)\s+available in stock", d)
             t = re.search(r"<title>([^<]+)</title>", d)
             name = re.sub(r"\s*[-|].*$", "", t.group(1)).strip() if t else pid
-            out.append({"id": pid, "name": name, "stock": m.group(1) if m else None})
+            return {"id": pid, "name": name, "stock": m.group(1) if m else None}
+        with ThreadPoolExecutor(10) as ex:
+            out += [r for r in ex.map(one, ids) if r]
         print(f"page {page}: {len(out)} products")
     return out
 
