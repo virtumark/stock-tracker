@@ -124,6 +124,8 @@ def from_boneek(s):
         print("catalog", page, r.status_code, len(html), r.url)
         i = html.find("details")
         print("snippet", html[max(0,i-300):i+100] if i>=0 else html[:500])
+        print("uuids", len(re.findall(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", html)), re.findall(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", html)[:3])
+        print("hrefs", re.findall(r'href="([^"]*dropshipping[^"]*)"', html)[:5])
         ids = list(dict.fromkeys(re.findall(r"dropshipping.{0,10}?([0-9a-f]{8}-[0-9a-f-]{27,}).{0,10}?details", html)))
         ids = [i for i in ids if i not in seen]
         if not ids:
