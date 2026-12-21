@@ -122,7 +122,7 @@ def from_boneek(s):
         r = get(s, f"https://app.boneek.net/dropshipping/find-products?page={page}")
         html = r.text
         print("catalog", page, r.status_code, len(html), r.url)
-        ids = list(dict.fromkeys(re.findall(r"/dropshipping/([0-9a-f-]{36})/details", html)))
+        ids = list(dict.fromkeys(re.findall(r"dropshipping.{0,10}?([0-9a-f]{8}-[0-9a-f-]{27,}).{0,10}?details", html)))
         ids = [i for i in ids if i not in seen]
         if not ids:
             break
