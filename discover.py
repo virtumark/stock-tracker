@@ -86,6 +86,8 @@ def main():
                 except Exception:
                     from urllib.parse import parse_qsl
                     body = dict(parse_qsl(req.post_data)); as_json = False
+                if not isinstance(body, dict):
+                    return
                 body = {k: ("{email}" if v == email else "{password}" if v == pw else v) for k, v in body.items()}
                 login_req["login_api"] = {"url": req.url, "method": "POST", "as_json": as_json, "body": body}
 
