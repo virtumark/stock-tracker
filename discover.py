@@ -108,13 +108,14 @@ def main():
         page.on("request", on_req)
         page.on("response", on_resp)
         fill_login_form(page, LOGIN, email, pw)
-        page.wait_for_timeout(2500)
+        page.wait_for_timeout(5000)
+        report.append("Page text: " + page.inner_text("body")[:500].replace("\n", " | "))
         report.append("After login URL: " + page.url)
         # ONLY Boneek Dropshipping > Find Products catalog, never store/published products
         for u in ["https://app.boneek.net/dropshipping/find-products"]:
             try:
-                page.goto(u, wait_until="networkidle", timeout=45000)
-                page.wait_for_timeout(1500)
+                page.goto(u, wait_until="domcontentloaded", timeout=45000)
+                page.wait_for_timeout(5000)
                 report.append("Visited " + u)
                 # open first catalog product so its stock detail traffic is captured
                 links = page.eval_on_selector_all("a[href*='/dropshipping/'][href*='/details']", "els => els.map(e => e.href)")

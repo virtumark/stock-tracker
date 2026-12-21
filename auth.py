@@ -95,7 +95,8 @@ def login_via_browser(s, cfg):
 
 
 def fill_login_form(page, url, email, pw):
-    page.goto(url, wait_until="networkidle", timeout=60000)
+    page.goto(url, wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_timeout(3000)
     user = page.locator('input[type="email"], input[name*="email" i], input[name*="user" i], input[name*="phone" i], input[name*="mobile" i], input[type="text"]').first
     user.fill(email)
     page.locator('input[type="password"]').first.fill(pw)
