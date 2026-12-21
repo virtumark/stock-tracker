@@ -106,7 +106,7 @@ def fill_login_form(page, url, email, pw):
     else:
         page.keyboard.press("Enter")
     try:
-        page.wait_for_load_state("networkidle", timeout=30000)
+        page.wait_for_load_state("domcontentloaded", timeout=30000)
     except Exception:
         pass
 

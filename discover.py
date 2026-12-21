@@ -120,7 +120,7 @@ def main():
                 # open first catalog product so its stock detail traffic is captured
                 links = page.eval_on_selector_all("a[href*='/dropshipping/'][href*='/details']", "els => els.map(e => e.href)")
                 if links:
-                    page.goto(links[0], wait_until="networkidle", timeout=45000)
+                    page.goto(links[0], wait_until="domcontentloaded", timeout=45000)
                     page.wait_for_timeout(1500)
                     report.append("Visited detail " + links[0])
             except Exception as e:
