@@ -150,7 +150,8 @@ def from_boneek(s):
             t = re.search(r"<h1[^>]*>([^<]+)</h1>", d) or re.search(r'property="og:title" content="([^"]+)"', d) or re.search(r"<title>([^<]+)</title>", d)
             name = re.sub(r"\s*[-|].*$", "", t.group(1)).strip() if t else pid
             if name.lower() in ("product details", "details", ""):
-                txt = re.sub(r"<[^>]+>", "\n", d)
+                d2 = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", d, flags=re.S)
+                txt = re.sub(r"<[^>]+>", "\n", d2)
                 lines = [x.strip() for x in txt.splitlines() if x.strip()]
                 i = next((j for j,x in enumerate(lines) if "available in stock" in x), 0)
                 cand = [x for x in lines[max(0,i-10):i] if len(x) > 3 and x.lower() not in ("product details",) and not re.fullmatch(r"[0-9a-f-]{20,}|[\d,]+", x) and re.search(r"[A-Za-z]{3}", x)]
