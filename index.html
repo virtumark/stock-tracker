@@ -271,6 +271,16 @@ textarea{min-height:130px;resize:vertical;line-height:1.55}
 .empty .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .empty .big{width:56px;height:56px;border-radius:16px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;margin:0 auto}
 .empty .big svg{width:28px;height:28px}
+.connect-card{margin-bottom:14px;border-color:color-mix(in srgb,var(--accent) 38%,var(--line))}
+.connect-steps{margin:4px 0 0;padding-left:22px}
+.connect-steps li{margin-bottom:16px;font-size:15px;color:var(--muted)}
+.connect-steps li b{color:var(--ink)}
+.connect-steps .login-actions{margin-top:9px}
+.btn.sync-bookmark{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);cursor:grab;font-size:15.5px;padding:10px 20px}
+.btn.sync-bookmark:active{cursor:grabbing}
+.connect-advanced{margin-top:12px}
+.connect-advanced summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--muted);padding:6px 0}
+
 .alert-list{display:flex;flex-direction:column;gap:8px}
 .snap-row{display:flex;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);
   border-radius:12px;padding:11px 15px;margin-bottom:8px;flex-wrap:wrap}
@@ -985,11 +995,12 @@ function render(){
     $("app").hidden = true;
     $("pageTitle").textContent = T("ক্যাটালগ স্টকের গতি, এক নজরে");
     $("emptyState").innerHTML =
-      '<div class="empty" style="margin-top:22px"><div class="big">'+ic("layers")+'</div>'+
-      T('<h2>প্রথমে একটা সোর্স যোগ করুন</h2>')+
-      T('<p>সাপ্লায়ারের <b>ড্রপশিপিং ক্যাটালগ</b> হোক বা আপনার WooCommerce শপ — প্রতিদিনের স্ন্যাপশট জমলেই টুলটা নিজে হিসাব করবে কোন প্রোডাক্ট কত দ্রুত ফুরাচ্ছে, কোথায় নতুন স্টক ঢুকেছে।</p>')+
-      '<div class="row"><button class="btn primary" id="emptyAdd">'+ic("plug")+T('সোর্স যোগ করুন</button>')+
-      '</div></div>';
+      '<div style="margin-top:22px">'+connectWizardHtml(null)+'</div>'+
+      '<div class="card"><h3>'+ic("store")+L("নিজের শপ বা অন্য সাপ্লায়ার","Your own shop, or another supplier")+'</h3>'+
+      '<p class="hint">'+L("WooCommerce শপ হলে read-only API key দিলেই পুরোটা অটোমেটিক — ব্যাকএন্ড সারাদিন প্রতি ১৫ মিনিটে স্টক গুনবে, আপনি অফলাইন থাকলেও। অন্য সাপ্লায়ারের ক্ষেত্রে একই Stock Sync বাটন ওদের ক্যাটালগ পেজে চেষ্টা করে দেখতে পারেন, নাহলে CSV/JSON ইমপোর্ট করা যাবে।",
+        "A WooCommerce shop is fully automatic with a read-only API key — the backend counts its stock every fifteen minutes all day, even while you're offline. For another supplier, you can try the same Stock Sync button on their catalog page, or import CSV/JSON.")+'</p>'+
+      '<button class="btn" id="emptyAdd">'+ic("plus")+L("WooCommerce শপ / অন্য সোর্স যোগ করুন","Add a WooCommerce shop / other source")+'</button></div>';
+    bindConnectWizard($("emptyState"), null);
     $("emptyAdd").onclick = function(){ showSourceForm(); };
     /* A fresh browser with nothing in it still has to be able to reach
        the backend, because that's where the sources already are. */
@@ -1580,6 +1591,490 @@ function saveSnapshot(sourceId, date, products, mode, note){
   backendPushSnapshotQuiet(sourceId, date);
 }
 
+/* ================================================================
+   Connecting Boneek / a dropshipping catalog, the easy way
+   ----------------------------------------------------------------
+   Why there is no email + password box in this tool, in one
+   paragraph: the browser will not let this page log in to Boneek
+   (cross-site requests to admin.boneek.ai are blocked, and the
+   session cookie belongs to Boneek's own domain), so a password
+   box here would accept a password and then do nothing with it —
+   except put the keys to the whole business in a web page. The
+   login therefore stays where it belongs, on Boneek's own site.
+
+   What replaces it is a one-click "Stock Sync" bookmark. The user
+   drags it to the bookmarks bar once, then clicks it while logged
+   in on Boneek. Because it runs on Boneek's own page, it can read
+   the catalog the user is already looking at: it listens to the
+   product data the page itself loads, walks the catalog pages the
+   same way the page does, and — when stock only appears inside a
+   product — reads the missing stock product by product, slowly,
+   with a stop button. Then it hands the result straight to this
+   tool, which shows a preview and saves the day's snapshot.
+
+   The helper never asks for, reads, or sends a password. Request
+   headers the Boneek page itself uses stay in that page's memory
+   and are never shown or passed to this tool; the only thing that
+   crosses over is product names and stock numbers, and only after
+   the user presses "send". True 24-hour automatic syncing of a
+   supplier catalog still needs the supplier's own API or their
+   permission — the wizard says that plainly instead of promising
+   it.
+   ================================================================ */
+var BONEEK_URL = "https://admin.boneek.ai/";
+var TOOL_PUBLIC_URL = "https://virtumark.github.io/stock-tracker/";
+
+/* This function is self-contained on purpose: it gets turned into a
+   bookmark and runs on the supplier's page, where none of this
+   file's helpers exist. */
+function stockSyncHelper(cfg){
+  if(window.__stockSync){ window.__stockSync.show(); return; }
+  var products = new Map(), requests = [], stopping = false, busy = false;
+  var listTemplate = null, detailTemplate = null;
+
+  function norm(k){ return String(k).toLowerCase().replace(/[^a-z0-9]/g,""); }
+  function pick(o, names){
+    var keys = Object.keys(o);
+    for(var i=0;i<names.length;i++) for(var j=0;j<keys.length;j++)
+      if(norm(keys[j])===names[i] && o[keys[j]]!=null && o[keys[j]]!=="") return o[keys[j]];
+    return null;
+  }
+  function num(v){
+    if(v==null || v==="" || typeof v==="boolean") return null;
+    var m = String(v).replace(/,/g,"").match(/-?\d+(\.\d+)?/);
+    return m ? parseFloat(m[0]) : null;
+  }
+  function str(v){ return v==null ? "" : String(v).trim(); }
+  function record(o){
+    if(!o || typeof o!=="object" || Array.isArray(o)) return null;
+    var name = str(pick(o,["name","title","productname","producttitle"]));
+    if(!name || name.length<3 || name.length>300) return null;
+    var stock = num(pick(o,["availablestock","stockquantity","stockcount","currentstock","totalstock","availablequantity","stock","inventory","instock","qty","quantity","available"]));
+    var id = str(pick(o,["productid","id","uuid","slug"]));
+    var sku = str(pick(o,["sku","productcode","code"]));
+    var price = num(pick(o,["buyingprice","wholesaleprice","purchaseprice","costprice","cost","price","sellingprice"]));
+    /* A name alone is probably a menu or a category. A product
+       carries at least one of stock, an id/sku, or a price. */
+    if(stock==null && !id && !sku && price==null) return null;
+    if(/^(dropshipping|products?|orders?|dashboard|settings|store|home)$/i.test(name)) return null;
+    var cat = pick(o,["category","categoryname","cat"]);
+    if(cat && typeof cat==="object") cat = cat.name || cat.title || "";
+    if(!cat && Array.isArray(o.categories) && o.categories[0])
+      cat = typeof o.categories[0]==="object" ? (o.categories[0].name||"") : o.categories[0];
+    var img = pick(o,["imageurl","thumbnail","image","photo","img"]);
+    if(img && typeof img==="object") img = img.url || img.src || "";
+    if(!img && Array.isArray(o.images) && o.images[0])
+      img = typeof o.images[0]==="object" ? (o.images[0].url||o.images[0].src||"") : o.images[0];
+    var key = id ? "id:"+id : sku ? "sku:"+sku.toLowerCase() : "n:"+name.toLowerCase();
+    var old = products.get(key);
+    var p = { key:key, name:name, id:id || (old&&old.id) || "", sku:sku || (old&&old.sku) || "",
+      stock: stock!=null ? stock : (old ? old.stock : null),
+      cat: str(cat) || (old&&old.cat) || "", price: price!=null ? price : (old?old.price:null),
+      img: str(img) || (old&&old.img) || "" };
+    products.set(key,p);
+    return p;
+  }
+  function walk(v, depth, found){
+    if(depth>9 || v==null || typeof v!=="object") return found;
+    if(Array.isArray(v)){ v.forEach(function(x){ walk(x,depth+1,found); }); return found; }
+    var p = record(v); if(p) found.push(p);
+    Object.keys(v).forEach(function(k){
+      if(v[k] && typeof v[k]==="object") walk(v[k],depth+1,found);
+    });
+    return found;
+  }
+  function noteRequest(url, method, headers, found){
+    if(!found.length || (method && method.toUpperCase()!=="GET")) return;
+    var req = { url:String(url), headers:headers||{} };
+    requests.push(req); if(requests.length>40) requests.shift();
+    if(found.length>=5) listTemplate = req;
+    var withStock = found.filter(function(p){ return p.stock!=null && p.id; });
+    if(withStock.length && found.length<=4){
+      var hit = withStock.find(function(p){ return req.url.indexOf(encodeURIComponent(p.id))>=0 || req.url.indexOf(p.id)>=0; });
+      if(hit) detailTemplate = { url:req.url, headers:req.headers, sampleId:hit.id };
+    }
+    update();
+  }
+  function absorb(text, url, method, headers){
+    var j; try{ j = JSON.parse(text); }catch(e){ return 0; }
+    var found = walk(j,0,[]);
+    if(found.length) noteRequest(url, method, headers, found);
+    return found.length;
+  }
+  function headersOf(h){
+    var out = {};
+    try{
+      if(!h) return out;
+      if(typeof h.forEach==="function" && typeof h.get==="function"){ h.forEach(function(v,k){ out[k]=v; }); }
+      else if(Array.isArray(h)) h.forEach(function(p){ out[p[0]]=p[1]; });
+      else Object.keys(h).forEach(function(k){ out[k]=h[k]; });
+    }catch(e){}
+    return out;
+  }
+  /* Listen to what the page itself loads from now on. Nothing is
+     changed or blocked — the page keeps working exactly as before,
+     and the helper only reads a copy of product responses. */
+  var realFetch = window.fetch;
+  window.fetch = function(input, init){
+    var url = typeof input==="string" ? input : (input && input.url) || "";
+    var method = (init && init.method) || (input && input.method) || "GET";
+    var headers = headersOf((init && init.headers) || (input && input.headers));
+    return realFetch.apply(this, arguments).then(function(res){
+      try{
+        if(/product|catalog|dropship|inventory|stock|item/i.test(url))
+          res.clone().text().then(function(t){ absorb(t,url,method,headers); }).catch(function(){});
+      }catch(e){}
+      return res;
+    });
+  };
+  var XO = XMLHttpRequest.prototype.open, XS = XMLHttpRequest.prototype.send, XH = XMLHttpRequest.prototype.setRequestHeader;
+  XMLHttpRequest.prototype.open = function(m,u){ this.__st = { method:m, url:u, headers:{} }; return XO.apply(this,arguments); };
+  XMLHttpRequest.prototype.setRequestHeader = function(k,v){ if(this.__st) this.__st.headers[k]=v; return XH.apply(this,arguments); };
+  XMLHttpRequest.prototype.send = function(){
+    var x = this;
+    x.addEventListener("load", function(){
+      try{ if(x.__st && /product|catalog|dropship|inventory|stock|item/i.test(x.__st.url))
+        absorb(x.responseText, x.__st.url, x.__st.method, x.__st.headers); }catch(e){}
+    });
+    return XS.apply(this,arguments);
+  };
+  function scanPage(){
+    var found = 0;
+    /* A product page that says "1,240 available in stock" in words. */
+    var body = document.body ? document.body.innerText : "";
+    var m = body.match(/([\d,]+)\s*(?:available in stock|in stock|available|units? in stock)/i);
+    var h = document.querySelector("h1,h2");
+    if(m && h && h.textContent.trim().length>=3){
+      var p = record({ name:h.textContent.trim(), stock:num(m[1]) });
+      if(p) found++;
+    }
+    document.querySelectorAll('script[type="application/json"],script#__NEXT_DATA__').forEach(function(s){
+      found += absorb(s.textContent, location.pathname, "GET", {});
+    });
+    update();
+    return found;
+  }
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  function get(url, headers){
+    return realFetch(url, { method:"GET", headers:headers||{}, credentials:"include" })
+      .then(function(r){
+        if(r.status===429) throw new Error("429");
+        if(!r.ok) throw new Error(String(r.status));
+        return r.text();
+      });
+  }
+  async function fetchAllPages(){
+    if(busy) return;
+    if(!listTemplate){ say("আগে Dropshipping → Find products পেজে যান (ওখানেই থাকলে অন্য পেজে গিয়ে আবার ফিরুন), তাহলে ক্যাটালগের তালিকাটা ধরা পড়বে।"); return; }
+    busy = true; stopping = false;
+    var u; try{ u = new URL(listTemplate.url, location.origin); }catch(e){ busy=false; return; }
+    var param = ["page","page_number","pagenumber","p"].find(function(k){ return u.searchParams.has(k); });
+    var offsetParam = ["offset","skip"].find(function(k){ return u.searchParams.has(k); });
+    var limit = num(u.searchParams.get("limit")||u.searchParams.get("per_page")||u.searchParams.get("page_size")) || 50;
+    if(!param && !offsetParam){
+      /* No paging in the address: ask for a bigger page, the way the
+         site's own page-size menu would. */
+      u.searchParams.set("page","1"); param = "page";
+      if(!u.searchParams.has("limit") && !u.searchParams.has("per_page")) u.searchParams.set("limit","100");
+    }
+    var start = products.size;
+    try{
+      for(var i=1;i<=80 && !stopping;i++){
+        if(param) u.searchParams.set(param,String(i));
+        else u.searchParams.set(offsetParam,String((i-1)*limit));
+        var before = products.size;
+        var text = await get(u.toString(), listTemplate.headers);
+        absorb(text, u.toString(), "GET", listTemplate.headers);
+        say("ক্যাটালগ পড়ছি… পেজ "+i+" · এখন পর্যন্ত "+products.size+"টা প্রোডাক্ট");
+        update();
+        if(i>1 && products.size===before) break;
+        await sleep(450);
+      }
+      say(stopping ? "থামানো হয়েছে। "+products.size+"টা প্রোডাক্ট আছে।"
+                   : "তালিকা শেষ — মোট "+products.size+"টা প্রোডাক্ট"+(products.size>start?" ("+(products.size-start)+"টা নতুন)":"")+"।");
+    }catch(e){
+      say(e.message==="429" ? "সাইট একটু ধীরে যেতে বলছে (429)। কিছুক্ষণ পরে আবার চাপুন — যা এসেছে তা আছে।"
+                            : "সব পেজ আনা যায়নি ("+e.message+")। পেজ ধরে ধরে ঘুরলেও তালিকাটা নিজে নিজে জমবে।");
+    }
+    busy = false; update();
+  }
+  async function fetchMissingStock(){
+    if(busy) return;
+    var missing = Array.from(products.values()).filter(function(p){ return p.stock==null && p.id; });
+    if(!missing.length){ say(products.size ? "সব প্রোডাক্টের স্টকই আছে — এখন Stock Tracker-এ পাঠান।" : "আগে Find products-এ গিয়ে তালিকাটা আনুন।"); return; }
+    if(!detailTemplate){
+      say("স্টক শুধু প্রোডাক্টের ভেতরে আছে মনে হচ্ছে। যেকোনো একটা প্রোডাক্ট খুলুন যাতে তার স্টকটা ধরা পড়ে, তারপর আবার এই বাটনে চাপুন — বাকিগুলো একইভাবে আসবে।");
+      return;
+    }
+    busy = true; stopping = false;
+    var done = 0, got = 0, failed = 0, index = 0;
+    say(missing.length+"টা প্রোডাক্টের স্টক আনছি, ধীরে ধীরে — হাজার প্রোডাক্টে কয়েক মিনিট লাগতে পারে। ট্যাবটা খোলা রাখুন।");
+    async function worker(){
+      while(index<missing.length && !stopping){
+        var p = missing[index++];
+        var url = detailTemplate.url.split(detailTemplate.sampleId).join(p.id);
+        try{
+          var text = await get(url, detailTemplate.headers);
+          var j; try{ j = JSON.parse(text); }catch(e){ j = null; }
+          if(j){ var f = walk(j,0,[]); if(products.get(p.key) && products.get(p.key).stock!=null) got++; else if(f.length && f[0].stock!=null){ p.stock=f[0].stock; got++; } }
+        }catch(e){
+          failed++;
+          if(e.message==="429"){ stopping = true; say("সাইট ধীরে যেতে বলছে (429), তাই থামলাম। কিছুক্ষণ পরে আবার চাপলেই বাকিগুলো আসবে।"); }
+        }
+        done++;
+        if(done%5===0 || done===missing.length){ say("স্টক আসছে… "+done+" / "+missing.length+" · পাওয়া গেছে "+got+"টার"); update(); }
+        await sleep(300);
+      }
+    }
+    await Promise.all([worker(), worker()]);
+    busy = false;
+    say(stopping ? "থামানো হয়েছে। "+got+"টার স্টক এসেছে — পরে আবার চাপলেই বাকিগুলো আসবে।"
+                 : "হয়ে গেছে — "+got+"টার স্টক পাওয়া গেছে"+(failed?", "+failed+"টা আসেনি":"")+"। এখন Stock Tracker-এ পাঠান।");
+    update();
+  }
+  function payload(){
+    return { type:"stock-tracker-sync", version:1, sourceId:cfg.sourceId||null,
+      sourceName:cfg.sourceName||"", site:location.hostname, page:location.origin+location.pathname,
+      capturedAt:new Date().toISOString(),
+      products:Array.from(products.values()).map(function(p){
+        return { name:p.name, stock:p.stock, sku:p.sku, id:p.id, cat:p.cat, price:p.price, img:p.img };
+      }) };
+  }
+  function send(){
+    scanPage();
+    var all = Array.from(products.values());
+    if(!all.length){ say("এখনো কোনো প্রোডাক্ট ধরা পড়েনি। Dropshipping → Find products-এ যান, তারপর “ক্যাটালগের স্টক আনুন” চাপুন।"); return; }
+    if(!all.some(function(p){ return p.stock!=null; })){
+      say(all.length+"টা প্রোডাক্ট আছে, কিন্তু একটারও স্টক নেই এখনো। একটা প্রোডাক্ট খুলে আবার “ক্যাটালগের স্টক আনুন” চাপুন, তারপর পাঠান।");
+      return;
+    }
+    var tool = cfg.toolUrl.replace(/#.*$/,"");
+    var win = window.open(tool+"#stock-sync","_blank");
+    if(!win){ say("ব্রাউজার নতুন ট্যাব আটকে দিয়েছে। Popup allow করে আবার চাপুন, অথবা JSON নামিয়ে টুলে ইমপোর্ট করুন।"); return; }
+    say("Stock Tracker খুলছি… ওখানে প্রিভিউ দেখে সেভ চাপলেই আজকের হিসাব জমবে।");
+    var sent = false;
+    function onMsg(e){
+      if(sent || !e.data || e.data.type!=="stock-tracker-ready") return;
+      sent = true; window.removeEventListener("message",onMsg);
+      win.postMessage(payload(), e.origin);
+      say("পাঠানো হয়েছে — Stock Tracker-এর ট্যাবে গিয়ে সেভ চাপুন।");
+    }
+    window.addEventListener("message",onMsg);
+    setTimeout(function(){
+      if(!sent) say("Stock Tracker সাড়া দেয়নি। টুলের লিংকটা ঠিক আছে কিনা দেখুন, অথবা JSON নামিয়ে টুলের “স্টক আনুন”-এ ইমপোর্ট করুন — ডেটা হারাবে না।");
+    }, 12000);
+  }
+  function downloadJson(){
+    scanPage();
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(payload().products,null,1)],{type:"application/json"}));
+    a.download = "boneek-stock-"+new Date().toISOString().slice(0,10)+".json";
+    a.click();
+    say("JSON নেমেছে। Stock Tracker → স্টক আনুন → ফাইলটা বেছে দিলেই হিসাব জমবে।");
+  }
+  /* ---- the little panel, in the corner of the supplier page ---- */
+  var box = document.createElement("div");
+  box.setAttribute("style","position:fixed;right:16px;bottom:16px;z-index:2147483647;width:min(340px,calc(100vw - 32px));background:#fff;color:#14202b;border:1px solid #dde4ea;border-radius:16px;box-shadow:0 12px 40px rgba(10,20,30,.25);font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-size:14px;line-height:1.5;padding:16px");
+  box.innerHTML =
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:15px">Stock Sync · Stock Tracker</b>'+
+    '<button data-a="close" style="border:0;background:#eef2f5;border-radius:8px;width:30px;height:30px;cursor:pointer">✕</button></div>'+
+    '<div data-a="count" style="margin:8px 0 2px;font-weight:600"></div>'+
+    '<div data-a="msg" style="color:#5b6a77;font-size:13px;min-height:38px"></div>'+
+    '<div style="display:grid;gap:8px;margin-top:10px">'+
+    '<button data-a="all" style="padding:11px 12px;border-radius:10px;border:0;background:#14202b;color:#fff;font-weight:700;cursor:pointer">১ · ক্যাটালগের স্টক আনুন</button>'+
+    '<button data-a="send" style="padding:11px 12px;border-radius:10px;border:0;background:#0c7a5c;color:#fff;font-weight:700;cursor:pointer">২ · Stock Tracker-এ পাঠান</button>'+
+    '<div style="display:flex;gap:8px"><button data-a="pages" style="flex:1;padding:8px;border-radius:10px;border:1px solid #dde4ea;background:#fff;cursor:pointer">শুধু তালিকা</button>'+
+    '<button data-a="stock" style="flex:1;padding:8px;border-radius:10px;border:1px solid #dde4ea;background:#fff;cursor:pointer">শুধু বাকি স্টক</button></div>'+
+    '<div style="display:flex;gap:8px"><button data-a="stop" style="flex:1;padding:8px;border-radius:10px;border:1px solid #dde4ea;background:#fff;cursor:pointer">থামুন</button>'+
+    '<button data-a="json" style="flex:1;padding:8px;border-radius:10px;border:1px solid #dde4ea;background:#fff;cursor:pointer">JSON নামান</button></div></div>'+
+    '<div style="color:#71808d;font-size:12px;margin-top:10px">পাসওয়ার্ড এখানে লাগে না, কোথাও যায়ও না। শুধু প্রোডাক্টের নাম আর স্টক যায়, তাও আপনি পাঠান চাপলে।</div>';
+  document.body.appendChild(box);
+  function el(a){ return box.querySelector('[data-a="'+a+'"]'); }
+  function say(t){ el("msg").textContent = t; }
+  function update(){
+    var all = Array.from(products.values());
+    var withStock = all.filter(function(p){ return p.stock!=null; }).length;
+    el("count").textContent = all.length
+      ? all.length+"টা প্রোডাক্ট · "+withStock+"টার স্টক আছে"+(all.length-withStock?" · "+(all.length-withStock)+"টার বাকি":"")
+      : "এখনো প্রোডাক্ট ধরা পড়েনি";
+    el("pages").style.opacity = listTemplate ? "1" : ".55";
+  }
+  el("close").onclick = function(){ box.style.display="none"; };
+  el("pages").onclick = fetchAllPages;
+  el("all").onclick = async function(){
+    await fetchAllPages();
+    var missing = Array.from(products.values()).filter(function(p){ return p.stock==null && p.id; });
+    if(missing.length && detailTemplate && !stopping) await fetchMissingStock();
+    else if(missing.length) say(products.size+"টা প্রোডাক্ট এসেছে, কিন্তু "+missing.length+"টার স্টক শুধু প্রোডাক্টের ভেতরে আছে। যেকোনো একটা প্রোডাক্ট খুলুন, তারপর আবার “ক্যাটালগের স্টক আনুন” চাপুন — বাকিগুলো একইভাবে আসবে।");
+    else if(products.size) say("সব এসে গেছে — এখন “Stock Tracker-এ পাঠান” চাপুন।");
+    update();
+  };
+  el("stock").onclick = fetchMissingStock;
+  el("send").onclick = send;
+  el("json").onclick = downloadJson;
+  el("stop").onclick = function(){ stopping = true; say("থামাচ্ছি…"); };
+  window.__stockSync = { show:function(){ box.style.display="block"; scanPage(); } };
+  scanPage();
+  say("চালু হয়েছে। এখন Dropshipping → Find products-এ যান — ওখানেই থাকলে অন্য একটা পেজে গিয়ে আবার ফিরুন, যাতে তালিকাটা ধরা পড়ে। তারপর “ক্যাটালগের স্টক আনুন” চাপুন।");
+  update();
+}
+function stockSyncBookmarklet(cfg){
+  return "javascript:"+encodeURIComponent("("+stockSyncHelper.toString()+")("+JSON.stringify(cfg)+");void 0");
+}
+function connectToolUrl(){
+  return (PREFS.toolUrl && /^https:\/\//.test(PREFS.toolUrl)) ? PREFS.toolUrl : TOOL_PUBLIC_URL;
+}
+
+/* The wizard itself. Used on the empty first screen and at the top
+   of "স্টক আনুন", so it binds by data attribute inside its own
+   container rather than by id. */
+function connectWizardHtml(src){
+  var cfg = { toolUrl:connectToolUrl(), sourceId:src?src.id:null, sourceName:src?src.name:"" };
+  return '<div class="card connect-card" data-connect>'+
+    '<h3>'+ic("plug")+L("বনিক (Boneek) কানেক্ট করুন — ৩ ধাপে","Connect Boneek in three steps")+'</h3>'+
+    '<p class="hint">'+L("এই টুলে বনিকের ইমেইল-পাসওয়ার্ডের ঘর দিইনি, কারণ ওতে কানেক্ট হতো না — ব্রাউজার অন্য ওয়েবসাইটকে বনিকে লগইন করতে দেয় না, আর আপনার পুরো ব্যবসার পাসওয়ার্ড একটা ওয়েবপেজে জমা রাখাটাও ঠিক না। তার বদলে লগইনটা হবে বনিকের নিজের সাইটে, আর একটা <b>Stock Sync</b> বাটন ওই লগইন করা পেজ থেকেই ক্যাটালগের স্টক এই টুলে পাঠিয়ে দেবে। সেটআপ একবারই; এরপর প্রতিদিন বনিক খুলে Stock Sync চেপে স্টক এনে পাঠালেই হবে — মিনিট কয়েকের কাজ, যার বেশিরভাগটাই অপেক্ষা।",
+      "There's no Boneek email-and-password box in this tool, because it wouldn't connect — browsers don't let one website log in to Boneek, and keeping the password to your whole business in a web page wouldn't be right either. Instead you log in on Boneek's own site, and a <b>Stock Sync</b> button sends the catalog stock from that logged-in page straight here. The setup happens once; after that the daily job is opening Boneek, pressing Stock Sync, and sending what it collects.")+'</p>'+
+    '<ol class="connect-steps">'+
+    '<li><b>'+L("বনিকে লগইন করুন","Log in to Boneek")+'</b> — '+L("নিচের বাটনে বনিকের নিজের সাইট খুলবে। ওখানে আপনার Gmail/ID আর পাসওয়ার্ড দিয়ে ঢুকুন, “Remember me” থাকলে টিক দিয়ে রাখুন। পাসওয়ার্ড বনিক ছাড়া কোথাও যাবে না।",
+      "the button below opens Boneek's own site. Sign in there with your Gmail/ID and password, with “Remember me” ticked if it's offered. Your password goes nowhere except Boneek.")+
+      '<div class="login-actions"><a class="btn primary" href="'+BONEEK_URL+'" target="_blank" rel="noopener">'+ic("external")+L("বনিক খুলে লগইন করুন","Open Boneek and log in")+'</a></div></li>'+
+    '<li><b>'+L("Stock Sync বাটনটা একবার বুকমার্কে নিন","Put the Stock Sync button in your bookmarks, once")+'</b> — '+L("নিচের সবুজ বাটনটা টেনে (drag করে) ব্রাউজারের bookmarks bar-এ ছেড়ে দিন। Bookmarks bar না দেখলে Ctrl+Shift+B চাপুন। কম্পিউটারের Chrome-এ এটা সবচেয়ে সহজ; ফোনে drag হয় না বলে কোড কপি করে বুকমার্কের ঠিকানায় বসাতে হয়।",
+      "drag the green button below onto the browser's bookmarks bar. If the bar isn't showing, press Ctrl+Shift+B. This is easiest in Chrome on a computer; on a phone, copy the code and paste it as a bookmark's address instead.")+
+      '<div class="login-actions"><a class="btn sync-bookmark" data-sync-bookmark href="'+esc(stockSyncBookmarklet(cfg))+'" title="'+L("এটা টেনে bookmarks bar-এ ছাড়ুন","Drag this to the bookmarks bar")+'">'+ic("refresh")+'Stock Sync</a>'+
+      '<button class="btn small" data-sync-copy>'+L("কোডটা দেখুন","Show the code")+'</button></div>'+
+      '<div class="kv">'+L("এই পেজে বাটনটায় ক্লিক করবেন না — ওটা বনিকের পেজে চলার জন্য।","Don't click it on this page — it's meant to run on Boneek's page.")+'</div></li>'+
+    '<li><b>'+L("বনিকে গিয়ে Stock Sync চাপুন","Press Stock Sync on Boneek")+'</b> — '+L("লগইন করা অবস্থায় বুকমার্কটায় ক্লিক করলেই কোণায় একটা ছোট প্যানেল খুলবে। ওটা যা বলবে তাই করুন: <b>Dropshipping → Find products</b>-এ যান, “ক্যাটালগের স্টক আনুন” চাপুন — তালিকা আর স্টক ওটাই পরপর আনবে, মাঝখানে একটা প্রোডাক্ট খুলতে বললে শুধু সেটুকুই আপনার কাজ। শেষ হলে “Stock Tracker-এ পাঠান”। টুলটা নিজে খুলে প্রিভিউ দেখাবে — সেভ চাপলেই আজকের স্ন্যাপশট জমবে, আর আগের দিনের সাথে তুলনা করে স্টক আউট/ইন, র‍্যাংকিং সব নিজে বেরিয়ে আসবে।",
+      "while logged in, click the bookmark and a small panel opens in the corner. Follow what it says: go to <b>Dropshipping → Find products</b>, press the collect button (it fetches the list and then any missing stock, asking you to open one product only if it needs to), then send it to Stock Tracker. The tool opens with a preview — save it and today's snapshot is stored, with stock out/in and the ranking worked out against the previous day by themselves.")+'</li>'+
+    '</ol>'+
+    '<div class="secure">'+ic("clock")+'<div>'+L("<b>প্রতিদিনের কাজ:</b> বনিক খুলে Find products-এ যান (লগইন করা থাকবেই), Stock Sync চাপুন, “ক্যাটালগের স্টক আনুন” দিন, শেষ হলে “Stock Tracker-এ পাঠান” চেপে টুলে সেভ করুন। হাজার প্রোডাক্টের স্টক প্রোডাক্ট ধরে ধরে আনতে কয়েক মিনিট লাগতে পারে — প্যানেলটা অগ্রগতি দেখাবে, ট্যাবটা খোলা রাখলেই হবে। আপনি অফলাইন থাকলেও সার্ভার নিজে বনিক গুনবে, এমন ২৪ ঘণ্টার অটোমেটিক সিঙ্কের জন্য বনিকের নিজের API বা তাদের অনুমতি লাগবে; পাসওয়ার্ড সার্ভারে রেখে ওটা করা হয় না। নিজের WooCommerce শপের ক্ষেত্রে অবশ্য পুরোটাই অটোমেটিক — read-only key দিলে ব্যাকএন্ড সারাদিন গোনে।",
+      "<b>The daily job is just this:</b> open Boneek (you'll still be logged in), press Stock Sync, send. Reading stock for a thousand products one by one can take a few minutes — the panel shows progress, so just leave the tab open. A true 24-hour automatic sync, where a server counts Boneek while you're offline, needs Boneek's own API or their permission; it won't be done by keeping your password on a server. Your own WooCommerce shop is fully automatic, though — with a read-only key the backend counts it all day.")+'</div></div>'+
+    '<p class="hint" style="margin-top:12px">'+L("<b>যদি প্যানেলে তালিকা ধরা না পড়ে:</b> বনিকের পেজের গঠন বদলালে অটোমেটিক ধরা মিস হতে পারে। তখন Stock Sync প্যানেল খোলা রেখে Find products-এর কয়েকটা পেজ নিজে ঘুরে দেখুন — পেজ যা লোড করবে প্যানেল সেটা জমাবে। তাও না হলে প্যানেলের “JSON নামান” দিয়ে ফাইলটা নামান — সোর্স থাকলে “স্টক আনুন” ট্যাবের ইমপোর্টে দিন, সোর্স না থাকলে আগে নিচের বাটনে একটা ক্যাটালগ সোর্স যোগ করে তারপর ওই ট্যাবে ইমপোর্ট করুন। ডেটা কোনোভাবেই আটকে থাকবে না।",
+      "<b>If the panel doesn't catch the list:</b> Boneek can change how its page is built, and the automatic capture may miss. Leave the Stock Sync panel open and browse a few Find products pages yourself — the panel keeps whatever the page loads. If that still doesn't do it, download the JSON from the panel and import it in the Bring in stock tab, adding a catalog source with the button below first if you don't have one yet. The data won't get stuck either way.")+'</p>'+
+    '<p class="hint" style="margin-top:8px">'+L("একটা সতর্কতা: বুকমার্ক বাটনটা বনিকের লগইন করা পেজেই চলে, তাই ওটা শুধু এই পেজ থেকেই নিন। অন্য কেউ পাঠানো বা অন্য সাইটের দেওয়া এমন কোড কখনো বুকমার্কে বসাবেন না — বদলে দেওয়া কোড আপনার লগইন করা অ্যাকাউন্টেই চলতে পারত।",
+      "One warning: the bookmark button runs on your logged-in Boneek page, so take it only from this page. Never put code like this from anyone else or another site into a bookmark — altered code would run inside your logged-in account.")+'</p>'+
+    '<details class="connect-advanced"><summary>'+L("টুলের লিংক বদলান / অন্য ড্রপশিপিং সাইট","Change the tool link / other dropshipping sites")+'</summary>'+
+    '<div class="f" style="margin-top:10px"><label>'+L("Stock Sync যে লিংকে ডেটা পাঠাবে","The link Stock Sync sends data to")+'</label>'+
+    '<input type="url" data-sync-tool-url value="'+esc(connectToolUrl())+'">'+
+    '<div class="note">'+L("প্রকাশ করা টুলের লিংকটাই দেওয়া আছে। ডোমেইন বদলালে এখানে বদলে Stock Sync বুকমার্কটা আবার টেনে নিন। একই বাটন অন্য ড্রপশিপিং সাইটের ক্যাটালগ পেজেও কাজ করতে পারে, যদি ওই পেজ প্রোডাক্টের তালিকা আর স্টক লোড করে — তবে ওসব সাইটে এটা পরীক্ষা করা হয়নি, চেষ্টা করে দেখতে হবে।",
+      "This is the published tool's link. If the domain changes, update it here and drag the Stock Sync bookmark again. The same button may work on another dropshipping site's catalog page if that page loads a product list and stock, but it hasn't been tested there.")+'</div></div></details>'+
+    '</div>';
+}
+function bindConnectWizard(root, src){
+  var box = root && root.querySelector ? root.querySelector("[data-connect]") : null;
+  if(!box) return;
+  var link = box.querySelector("[data-sync-bookmark]");
+  var urlInput = box.querySelector("[data-sync-tool-url]");
+  function refreshLink(){
+    link.href = stockSyncBookmarklet({ toolUrl:connectToolUrl(),
+      sourceId:src?src.id:null, sourceName:src?src.name:"" });
+  }
+  /* Clicking the bookmark here would run the helper on the wrong
+     site, so a click explains itself instead. Dragging still works. */
+  link.addEventListener("click", function(e){
+    e.preventDefault();
+    toast(L("এটা এখানে ক্লিক করার বাটন না — টেনে bookmarks bar-এ রাখুন, তারপর বনিকের পেজে গিয়ে চাপুন।",
+            "This isn't a button to click here — drag it to the bookmarks bar, then press it on Boneek's page."));
+  });
+  if(urlInput) urlInput.addEventListener("change", function(){
+    var v = urlInput.value.trim();
+    if(v && !/^https:\/\//.test(v)){ toast(L("টুলের লিংকটা https:// দিয়ে শুরু হতে হবে।","The tool link must start with https://")); urlInput.value=connectToolUrl(); return; }
+    PREFS.toolUrl = v || TOOL_PUBLIC_URL; savePrefs(); refreshLink();
+    toast(L("লিংক বদলেছে — Stock Sync বুকমার্কটা আবার টেনে নিন।","Link changed — drag the Stock Sync bookmark again."));
+  });
+  var copy = box.querySelector("[data-sync-copy]");
+  if(copy) copy.onclick = function(){
+    /* Shown rather than copied silently for you, so it's always
+       clear exactly what code is going into the bookmark. */
+    openSheet('<div class="sheet-head"><h2>Stock Sync '+L("কোড","code")+'</h2><button class="x" id="sheetX" aria-label="'+L("বন্ধ করুন","Close")+'">'+ic("x")+'</button></div>'+
+      '<p class="hint">'+L("ফোনে বা drag কাজ না করলে: একটা বুকমার্ক বানান, নাম দিন Stock Sync, আর ঠিকানার ঘরে নিচের পুরো কোডটা বসান। কোডটা শুধু এই পেজ থেকেই নিন — অন্য কারো পাঠানো এমন কোড কখনো বসাবেন না।",
+        "On a phone, or if dragging doesn't work: make a bookmark called Stock Sync and put the whole code below in its address box. Take this code only from this page — never use code like it from anyone else.")+'</p>'+
+      '<textarea id="syncCode" readonly rows="6" style="width:100%;font-size:12px"></textarea>');
+    var t=$("syncCode"); t.value=link.getAttribute("href"); t.focus(); t.select();
+  };
+}
+
+/* ---- the receiving end: a sync arrives, the user confirms ---- */
+function receiveStockSync(data, origin){
+  var raw = Array.isArray(data.products) ? data.products.slice(0,20000) : [];
+  var products = raw.map(function(p){
+    return normalizeProduct({ name:p.name, stock:p.stock, sku:p.sku, id:p.id,
+      cat:p.cat, price:p.price, img:p.img });
+  }).filter(Boolean);
+  products = dedupe(products);
+  var withStock = products.filter(function(p){ return p.stock!=null; });
+  if(!products.length || !withStock.length){
+    openSheet('<div class="sheet-head"><h2>'+L("স্টকসহ প্রোডাক্ট আসেনি","No products with stock arrived")+'</h2><button class="x" id="sheetX" aria-label="'+L("বন্ধ করুন","Close")+'">'+ic("x")+'</button></div>'+
+      '<p class="hint">'+L("বনিকের পেজ থেকে "+products.length+"টা প্রোডাক্ট এসেছে, কিন্তু স্টকের সংখ্যা একটারও নেই, তাই স্ন্যাপশট সেভ করিনি — ফাঁকা দিন হিসাব নষ্ট করত। বনিকে ফিরে Stock Sync প্যানেলে যেকোনো একটা প্রোডাক্ট খুলুন, তারপর আবার “ক্যাটালগের স্টক আনুন” চেপে পাঠান।",
+        products.length+" products arrived from Boneek's page, but none of them carried a stock number, so I didn't save a snapshot — an empty day would spoil the maths. Back on Boneek, open any one product, press the panel's stock button, and send again.")+'</p>');
+    return;
+  }
+  var src = (data.sourceId && DB.sources.find(function(s){ return s.id===data.sourceId; }))
+    || DB.sources.find(function(s){ return s.type==="catalog" && sourceHost(s.url) && data.site && sourceHost(s.url)===data.site; })
+    || (DB.sources.filter(function(s){ return s.type==="catalog"; }).length===1
+        ? DB.sources.find(function(s){ return s.type==="catalog"; }) : null);
+  var destName = src ? src.name : (data.site && /boneek/i.test(data.site)
+    ? L("বনিক ক্যাটালগ","Boneek catalog") : (data.site || L("ড্রপশিপিং ক্যাটালগ","Dropshipping catalog")));
+  var prev = src ? snapsOf(src.id).slice(-1)[0] : null;
+  var pm = {}; if(prev) prev.products.forEach(function(p){ pm[p.key]=p; });
+  var changed = withStock.filter(function(p){ return pm[p.key] && pm[p.key].stock!==p.stock; }).length;
+  openSheet(
+    '<div class="sheet-head"><h2>'+L("বনিক থেকে স্টক এসেছে","Stock arrived from Boneek")+'</h2><button class="x" id="sheetX" aria-label="'+L("বন্ধ করুন","Close")+'">'+ic("x")+'</button></div>'+
+    '<div class="secure">'+ic("check")+'<div><b class="num">'+fmt(withStock.length)+'</b>'+
+    L("টা প্রোডাক্টের স্টক এসেছে"," products with stock")+
+    (products.length>withStock.length ? L(" · আরো "+fmt(products.length-withStock.length)+"টা স্টক ছাড়া (ওগুলো সেভ হবে না)",
+                                           " · plus "+fmt(products.length-withStock.length)+" without stock (those won't be saved)") : "")+
+    '<br>'+L("জমবে: ","Saving to: ")+'<b>'+esc(destName)+'</b>'+(src?"":L(" (নতুন সোর্স হিসেবে)"," (as a new source)"))+
+    ' · '+L("আজ, ","today, ")+bnDate(today())+
+    (prev ? '<br>'+L("আগের স্ন্যাপশটের ("+bnDate(prev.date)+") তুলনায় ","Against the previous snapshot ("+bnDate(prev.date)+"), ")+
+      '<b>'+fmt(changed)+'</b>'+L("টার স্টক বদলেছে।"," products changed.") : "")+
+    '</div></div>'+
+    '<div class="tablecard" style="margin-bottom:12px"><table><tbody>'+
+    withStock.slice(0,7).map(function(p){
+      return '<tr style="cursor:default"><td>'+esc(p.name)+'<div class="p-meta">'+esc([catLabel(p.cat),p.sku].filter(Boolean).join(" · "))+'</div></td>'+
+      '<td class="r num dim">'+(pm[p.key]?fmt(pm[p.key].stock)+" →":L("নতুন","new"))+'</td><td class="r num"><b>'+fmt(p.stock)+'</b></td></tr>';
+    }).join("")+'</tbody></table></div>'+
+    (withStock.length>7?'<div class="kv" style="margin-bottom:10px">'+L("আরো ","Plus ")+fmt(withStock.length-7)+L("টা…"," more…")+'</div>':"")+
+    '<p class="hint">'+L("আজ আবার পাঠালে আজকের স্ন্যাপশটটাই হালনাগাদ হবে, ডুপ্লিকেট দিন হবে না। পুরো ক্যাটালগ না এসে থাকলে বাকি প্রোডাক্ট আগের অবস্থাতেই থাকবে।",
+      "Sending again today updates today's snapshot rather than making a duplicate day. If the whole catalog didn't come through, the rest stay as they were.")+'</p>'+
+    '<div class="login-actions"><button class="btn primary" id="syncSave">'+ic("check")+L("আজকের স্ন্যাপশট সেভ করুন","Save today's snapshot")+'</button>'+
+    '<button class="btn" id="syncCancel">'+L("থাক","Cancel")+'</button></div>');
+  $("syncCancel").onclick = closeSheet;
+  $("syncSave").onclick = function(){
+    if(!src){
+      src = { id:uid(), type:"catalog", name:destName,
+        url:(data.page && /^https:\/\//.test(data.page)) ? data.page : BONEEK_URL.replace(/\/$/,""),
+        userId:"", remember:true, connectedAt:Date.now() };
+      DB.sources.push(src);
+    }
+    var reconciled = reconcileKeys(withStock, src.id);
+    DB.activeId = src.id;
+    saveSnapshot(src.id, today(), reconciled, "merge", L("বনিক Stock Sync","Boneek Stock Sync"));
+    save(); closeSheet();
+    UI.from=UI.to=null; applyPreset(UI.preset==="custom"?"7d":UI.preset);
+    UI.tab="ranking"; render();
+    var snaps = snapsOf(src.id);
+    toast(snaps.length>1
+      ? L(fmt(reconciled.length)+"টা প্রোডাক্টের স্টক জমেছে — স্টক আউট/ইন আর র‍্যাংকিং আপডেট হয়ে গেছে।",
+          "Stock for "+fmt(reconciled.length)+" products saved — stock out/in and the ranking are up to date.")
+      : L("প্রথম স্ন্যাপশট জমেছে ("+fmt(reconciled.length)+"টা প্রোডাক্ট)। কাল আবার Stock Sync চাপলেই স্টক আউট/ইনের হিসাব শুরু হবে।",
+          "First snapshot saved ("+fmt(reconciled.length)+" products). Press Stock Sync again tomorrow and the stock out/in maths will start."));
+  };
+}
+window.addEventListener("message", function(e){
+  if(!e.data || e.data.type!=="stock-tracker-sync") return;
+  /* Any page could post a message, so nothing is saved on arrival:
+     the user sees exactly what came in and confirms it. */
+  receiveStockSync(e.data, e.origin);
+});
+/* Opened by the Stock Sync panel: tell it we're ready to receive.
+   The ready note carries no data, so it can go to whoever opened us. */
+if(location.hash==="#stock-sync" && window.opener){
+  setTimeout(function(){
+    try{ window.opener.postMessage({ type:"stock-tracker-ready" }, "*"); }catch(e){}
+  }, 300);
+}
+
+
 var pendingImport=null;
 function renderImport(d){
   var el=$("panel-import");
@@ -1594,14 +2089,8 @@ function renderImport(d){
       '<div class="src-login" data-login-status="'+esc(d.src.id)+'" style="margin:0 0 12px;border:0;padding:0">'+loginStatusHtml(d.src)+'</div>'+
       '<button class="btn primary" id="wooRefresh2">'+ic((wooKeyOf(d.src)||(backendConnected()&&d.src.backendCredentials))?"refresh":"lock")+((wooKeyOf(d.src)||(backendConnected()&&d.src.backendCredentials))?L('এখনই সব স্টক আনুন','Bring in all the stock now'):L('আবার লগইন করুন','Log in again'))+'</button> <span class="kv" id="wooStatus"></span></div>'
     :
-      '<div class="card" style="margin-bottom:14px"><h3>'+ic("layers")+T('সাপ্লায়ার ক্যাটালগের স্টক কীভাবে আসবে</h3>')+
-      T('<p class="hint">বেশিরভাগ ড্রপশিপিং সাপ্লায়ারের ক্যাটালগে হাজারের বেশি প্রোডাক্ট থাকে, আর স্টকের সংখ্যাটা অনেক সময় কার্ডে থাকে না — প্রোডাক্ট খুললে ভেতরে <code>N available in stock</code> লেখা থাকে। তাই ব্রাউজার থেকে লগইন করে সরাসরি টেনে আনা যায় না: একদিকে ব্রাউজারের CORS নিরাপত্তা আটকে দেয়, অন্যদিকে আপনার পাসওয়ার্ড কোনো ওয়েবসাইটের হাতে দেওয়াটাই ঠিক না।</p>')+
-      '<div class="src-login" data-login-status="'+esc(d.src.id)+'" style="margin:0 0 6px;border:0;padding:0">'+loginStatusHtml(d.src)+'</div>'+
-      (d.src.url?'<div style="margin:6px 0 12px"><a class="btn small" href="'+esc(d.src.url)+'" target="_blank" rel="noopener">'+ic("external")+(d.src.type==="catalog"?L('ক্যাটালগ পেজ খুলুন','Open the catalog page'):L('সাপ্লায়ারের সাইট খুলুন','Open the supplier site'))+'</a></div>':"")+
-      '<ol class="steps">'+
-      T('<li><b>এখনকার উপায়:</b> ক্যাটালগের স্টক তালিকা CSV/JSON ফাইলে বা কপি করে নিচে পেস্ট করুন। পুরো ক্যাটালগ একবারে না এলেও চলবে — <b>আংশিক আপডেট</b> বেছে নিলে বাকি প্রোডাক্ট আগের মতোই থাকবে।</li>')+
-      L('<li><b>ব্যাকএন্ড যা করে:</b> সার্ভার সারাদিন প্রতি ১৫ মিনিটে আপনার WooCommerce শপগুলো গোনে, টুল বন্ধ বা আপনি লগআউট থাকলেও। কিন্তু সাপ্লায়ারের সাইটে পাসওয়ার্ড দিয়ে ঢোকে না — ওই দিকটা অটোমেটিক করতে সাপ্লায়ারের API বা অনুমতি লাগবে। এখানে ইমপোর্ট করা ক্যাটালগ স্ন্যাপশট টুলটা নিজেই ব্যাকএন্ডে পাঠিয়ে দেয়।</li>', '<li><b>What the backend does:</b> the server counts your WooCommerce shops every fifteen minutes all day, with the tool closed or you logged out. It still won\'t enter a supplier site with a password — making that side automatic needs the supplier\'s API or permission. Catalog snapshots you import here get pushed to the backend by the tool itself.</li>')+
-      L('<li>সেটআপটা <b>ব্যাকএন্ড</b> ট্যাবে — নিজের আলাদা Google Sheet আর Apps Script, একবারই করতে হয়।</li></ol></div>', '<li>The setup lives in the <b>Backend</b> tab — your own separate Google Sheet and Apps Script, done once.</li></ol></div>'))+
+      connectWizardHtml(d.src)+
+      '<div class="src-login" data-login-status="'+esc(d.src.id)+'" style="margin:0 0 14px">'+loginStatusHtml(d.src)+'</div>')+
     '<div class="grid2">'+
       '<div class="card"><h3>'+ic("upload")+T('ফাইল বা পেস্ট করে আনুন</h3>')+
       T('<p class="hint">CSV, JSON, Excel থেকে কপি, কিংবা <code>নাম — 1,240 available in stock</code> ধরনের লাইন — সবই চিনতে পারে।</p>')+
@@ -1631,6 +2120,7 @@ function renderImport(d){
       '</div>'+
     '</div>';
 
+  bindConnectWizard(el, d.src);
   if(isWoo) $("wooRefresh2").onclick=function(){ refreshWoo(d.src); };
   $("impFile").onchange=function(){
     var f=this.files[0]; if(!f) return;
@@ -2002,7 +2492,7 @@ function syncCardHtml(){
         "the server counts your WooCommerce shops every fifteen minutes around the clock, with an extra closing count late in the evening and an opening one just after midnight. The tool being closed, or you being offline or logged out, doesn't stop it, because the work belongs to the server rather than your browser. It adds up every movement during a day, so an afternoon restock can't hide the morning's sales. Hit refresh and the server counts again right then.")+'</li>'+
     '<li><b>'+L("ব্যাকএন্ড ছাড়া","Without the backend")+':</b> '+L("static পেজের (GitHub Pages-সহ) কোড পেজ বন্ধ হলেই বন্ধ, তাই তখন ব্যাকগ্রাউন্ডে স্টক শেখার কোনো উপায় এই পেজের নেই। টুল খোলা থাকলে WooCommerce শপ রাত ১২টায়, প্রতি ৩০ মিনিটে আর আবার খুললে নিজে সিঙ্ক করে।",
         "a static page's code (GitHub Pages included) stops when the page closes, so the page itself has no way to keep learning stock in the background. While the tool is open, WooCommerce shops sync themselves at midnight, every 30 minutes, and again when you reopen it.")+'</li>'+
-    '<li><b>'+L("সাপ্লায়ার ক্যাটালগ","Supplier catalog")+':</b> '+L("ব্যাকএন্ডও সাপ্লায়ারের সাইটে পাসওয়ার্ড দিয়ে লগইন করে না — ওটা ঠিক পথ না, আর পাসওয়ার্ড রাখার কোনো ঘরই কোথাও নেই। ক্যাটালগের স্টক ইমপোর্টেই আসবে, তারপর টুলটা সেই স্ন্যাপশট ব্যাকএন্ডে পাঠিয়ে দেবে যাতে ইতিহাসটা এক জায়গাতেই থাকে। ওই দিকটা পুরো অটোমেটিক করতে সাপ্লায়ারের নিজের API বা অনুমতি লাগবে।",
+    '<li><b>'+L("সাপ্লায়ার ক্যাটালগ","Supplier catalog")+':</b> '+L("ব্যাকএন্ডও সাপ্লায়ারের সাইটে পাসওয়ার্ড দিয়ে লগইন করে না — ওটা ঠিক পথ না, আর পাসওয়ার্ড রাখার কোনো ঘরই কোথাও নেই। ক্যাটালগের স্টক আসবে Stock Sync বাটনে, লগইন করা বনিক পেজ থেকে আপনি নিজে চালালে, তারপর টুলটা সেই স্ন্যাপশট ব্যাকএন্ডে পাঠিয়ে দেবে যাতে ইতিহাসটা এক জায়গাতেই থাকে। ওই দিকটা পুরো অটোমেটিক করতে সাপ্লায়ারের নিজের API বা অনুমতি লাগবে।",
         "the backend won't log in to a supplier site with a password either — that isn't the right route, and there's no field for one anywhere. Catalog stock still arrives by import, and the tool then pushes that snapshot to the backend so the history lives in one place. Making that side fully automatic needs the supplier's own API or their permission.")+'</li>'+
     '<li><b>'+L("১২টায় ঠিকঠাক ভাগ","Splitting exactly at midnight")+':</b> '+L("স্ন্যাপশটই একমাত্র প্রমাণ। ব্যাকএন্ডের ক্লোজিং আর ওপেনিং গোনা থাকলে আজ আর গতকাল নিখুঁতভাবে আলাদা হয়; মাঝখানে ফাঁক থাকলে টুল পুরো ব্যবধানের পরিবর্তনটা দেখিয়ে সেটা বলেও দেয়, অনুমান করে ভাগ বসায় না।",
         "snapshots are the only evidence there is. With the backend's closing and opening counts, today and yesterday separate cleanly; with a gap in between, the tool shows the whole gap's change and says so, rather than inventing a split.")+'</li>'+
@@ -2045,6 +2535,10 @@ function renderSources(d){
     T('<div class="panel-head"><h2>সোর্স ও কানেকশন</h2>')+
     '<button class="btn primary small" id="srcAdd2">'+ic("plus")+T('নতুন সোর্স</button>')+
     T('<div class="sub">সাপ্লায়ারের ক্যাটালগ আর নিজের শপ আলাদা সোর্স হিসেবে রাখুন — প্রতিটার স্ন্যাপশট, র‍্যাংকিং আর ইতিহাস আলাদা থাকবে।</div></div>')+
+    '<div class="card login-card"><h3>'+ic("plug")+L("বনিক কানেক্ট করা","Connecting Boneek")+'</h3>'+
+    '<p class="hint" style="margin-bottom:10px">'+L("বনিকের পাসওয়ার্ড এই টুলে দেওয়ার দরকার নেই, দিলেও ব্রাউজার অন্য সাইটকে বনিকে লগইন করতে দেবে না। সহজ পথটা হলো Stock Sync বাটন: বনিকে লগইন করা অবস্থায় ওটা চালিয়ে স্টক এনে পাঠালেই ক্যাটালগের স্টক এখানে চলে আসে। সেটআপটা “স্টক আনুন” ট্যাবের একদম উপরে, তিন ধাপে দেওয়া আছে।",
+      "You don't give this tool your Boneek password — browsers won't let another site log in to Boneek anyway. The easy route is the Stock Sync button: run it while you're logged in on Boneek, send what it collects, and the catalog stock arrives here. The three-step setup sits at the top of the Bring in stock tab.")+'</p>'+
+    '<button class="btn primary small" id="goConnectBtn">'+ic("plug")+L("বনিক কানেক্ট করুন","Connect Boneek")+'</button></div>'+
     syncCardHtml()+
     loginCardHtml()+
     DB.sources.map(function(s){
@@ -2084,6 +2578,7 @@ function renderSources(d){
     T('<li><b>অন্য সাপ্লায়ার:</b> ম্যানুয়াল সোর্স বানিয়ে একইভাবে তালিকা ইমপোর্ট করুন।</li></ol></div>');
   $("srcAdd2").onclick=showSourceForm;
   if($("goBackendBtn")) $("goBackendBtn").onclick=function(){ UI.tab="backend"; render(); };
+  if($("goConnectBtn")) $("goConnectBtn").onclick=function(){ UI.tab="import"; render(); window.scrollTo({top:0,behavior:"smooth"}); };
   if($("persistBtn")) $("persistBtn").onclick=function(){
     requestPersistentStorage();
     setTimeout(function(){
@@ -2144,7 +2639,8 @@ function showSourceForm(){
         T('<div class="f"><label for="sUrl">সাপ্লায়ারের ওয়েবসাইট</label><input type="url" id="sUrl" placeholder="https://…" inputmode="url"><div class="note">ক্যাটালগ পেজের লিংক দিলে এক চাপেই খুলতে পারবেন।</div></div>')+
         T('<div class="f"><label for="sUser">User ID / ইমেইল</label><input type="text" id="sUser" placeholder="name@example.com"></div>')+
         rememberBoxHtml("catalog", true)+
-        '<div class="secure">'+ic("lock")+'<div>'+supplierLoginNote("catalog")+'</div></div>'
+        '<div class="secure">'+ic("plug")+'<div>'+L("বনিক হলে এখানে ফর্ম ভরার দরকার নেই — সোর্সটা সেভ করে “স্টক আনুন” ট্যাবের <b>Stock Sync</b> বাটনটা একবার বুকমার্কে নিলেই লগইন করা বনিক পেজ থেকে স্টক নিজে চলে আসবে। পাসওয়ার্ড এই টুল কখনো চায় না।",
+          "For Boneek you don't need this form — save the source, put the <b>Stock Sync</b> button from the Bring in stock tab in your bookmarks once, and stock will come in from your logged-in Boneek page by itself. This tool never asks for a password.")+'</div></div>'
       : type==="woo"?
         T('<div class="f"><label for="sName">শপের নাম</label><input type="text" id="sName" placeholder="আপনার শপের নাম"></div>')+
         T('<div class="f"><label for="sUrl">ওয়েবসাইটের ঠিকানা</label><input type="url" id="sUrl" placeholder="https://example.com" inputmode="url"></div>')+
@@ -2551,7 +3047,7 @@ function renderBackend(el){
   var st = backendState;
   el.innerHTML =
     '<div class="panel-head"><h2>'+L("ব্যাকএন্ড — সারাদিন লাইভ গোনা","Backend — counted live all day")+'</h2>'+
-    '<div class="sub">'+L("এই টুলের নিজের আলাদা Google Sheet আর Apps Script। সার্ভার সারাদিন প্রতি ১৫ মিনিটে WooCommerce শপগুলোর স্টক গোনে — টুল বন্ধ, আপনি অফলাইন বা লগআউট থাকলেও। রাত ১২টা শুধু দিনের সীমানা: আজ শুরু হয় ১২:০০ থেকে, গতকাল মানে ১২টার আগের শেষ গোনাটা। সাপ্লায়ার ক্যাটালগের স্টক এখনো ইমপোর্টেই আসবে, কারণ ওটা নিজে গুনতে সাপ্লায়ারের API বা অনুমতি লাগবে — পাসওয়ার্ড দিয়ে ঢোকা হয় না। অন্য কোনো প্রজেক্টের ব্যাকএন্ড বা অ্যাকাউন্ট এখানে ছোঁয়া হয় না।",
+    '<div class="sub">'+L("এই টুলের নিজের আলাদা Google Sheet আর Apps Script। সার্ভার সারাদিন প্রতি ১৫ মিনিটে WooCommerce শপগুলোর স্টক গোনে — টুল বন্ধ, আপনি অফলাইন বা লগআউট থাকলেও। রাত ১২টা শুধু দিনের সীমানা: আজ শুরু হয় ১২:০০ থেকে, গতকাল মানে ১২টার আগের শেষ গোনাটা। সাপ্লায়ার ক্যাটালগের স্টক Stock Sync বাটনে লগইন করা পেজ থেকে আসবে, কারণ সার্ভারের নিজে গুনতে সাপ্লায়ারের API বা অনুমতি লাগবে — পাসওয়ার্ড দিয়ে ঢোকা হয় না। অন্য কোনো প্রজেক্টের ব্যাকএন্ড বা অ্যাকাউন্ট এখানে ছোঁয়া হয় না।",
       "This tool's own separate Google Sheet and Apps Script. The server counts your WooCommerce shops every fifteen minutes around the clock — with the tool closed, or you offline or logged out. Midnight is only the day boundary: today starts at 12:00 AM, and yesterday is the last count before midnight. Supplier catalog stock still arrives by import, because counting that automatically needs the supplier's API or permission — it won't be done with a password. No other project's backend or accounts are touched here.")+'</div></div>'+
 
     '<div class="card login-card"><h3>'+ic("server")+L("এই ব্রাউজারের কানেকশন","This browser's connection")+'</h3>'+
