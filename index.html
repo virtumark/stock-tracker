@@ -16,7 +16,11 @@
 })();
 </script>
 <link rel="icon" href="data:," />
-<title>স্টক ট্র্যাকার — Stock Management Tool</title>
+<title>Stock Tracker — স্টক ম্যানেজমেন্ট</title>
+<meta name="description" content="Stock Tracker — সাপ্লায়ার ক্যাটালগ ও WooCommerce শপের স্টক ম্যানেজমেন্ট: প্রতিদিনের স্টক ইন/আউট, দ্রুত ফুরানো প্রোডাক্টের র‍্যাংকিং আর সতর্কতা।" />
+<meta property="og:title" content="Stock Tracker — স্টক ম্যানেজমেন্ট" />
+<meta property="og:description" content="সাপ্লায়ার ক্যাটালগ ও WooCommerce শপের প্রতিদিনের স্টক ইন/আউট, র‍্যাংকিং আর সতর্কতা — এক জায়গায়।" />
+<meta property="og:type" content="website" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -135,10 +139,6 @@ body{transition:background-color .2s ease,color .2s ease}
 .head{padding:26px 0 6px}
 .head h1{font-size:clamp(24px,4.5vw,34px);line-height:1.2;margin:0 0 6px;font-weight:700;letter-spacing:-.01em}
 .head p{margin:0;color:var(--muted);max-width:66ch;font-size:15.5px}
-.demo-banner{margin:16px 0 0;background:var(--warn-soft);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);
-  border-radius:var(--radius);padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.demo-banner .t{flex:1 1 260px;font-size:14.5px}
-.demo-banner b{color:var(--warn)}
 .rangebar{margin:18px 0 0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
   box-shadow:var(--shadow);padding:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .seg{display:flex;background:var(--surface2);border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}
@@ -361,7 +361,6 @@ textarea{min-height:130px;resize:vertical;line-height:1.55}
   <div class="head">
     <h1 id="pageTitle">ক্যাটালগ স্টকের গতি, এক নজরে</h1>
     <p id="pageSub">প্রতিটা রিফ্রেশে আগের স্ন্যাপশটের সাথে তুলনা হয় — কোন প্রোডাক্ট কত দ্রুত ফুরাচ্ছে, কোথায় নতুন স্টক ঢুকেছে, আর কোনটা ফুরিয়ে যাওয়ার মুখে।</p>
-    <div id="demoBanner"></div>
   </div>
 
   <div id="app">
@@ -419,8 +418,8 @@ var sessionAccounts = {}; // supplier user IDs kept in memory only, when "rememb
    the English from EN_STRINGS when English is on. The choice is
    remembered on this device; theme follows the device until the
    top-bar switch is used. Product and shop names are the user's
-   own data, so they never get translated — only the built-in demo
-   labels do, through catLabel/srcName/noteLabel.
+   own data, so they never get translated — only a few common
+   category and snapshot labels do, through catLabel/noteLabel.
    ================================================================ */
 var PREFS = (function(){
   try{ return JSON.parse(localStorage.getItem("stockTracker.prefs")||"{}") || {}; }catch(e){ return {}; }
@@ -429,11 +428,11 @@ var LANG = PREFS.lang==="en" ? "en" : "bn";
 function savePrefs(){ try{ localStorage.setItem("stockTracker.prefs", JSON.stringify(PREFS)); }catch(e){} }
 function T(s){ return LANG==="en" && Object.prototype.hasOwnProperty.call(EN_STRINGS,s) ? EN_STRINGS[s] : s; }
 function L(bn,en){ return LANG==="en" ? en : bn; }   /* for newer strings that carry both languages inline */
-var DEMO_CATS_EN = { "লাইটিং":"Lighting", "গ্যাজেট":"Gadgets", "হোম":"Home", "পার্সোনাল কেয়ার":"Personal care",
+var COMMON_CATS_EN = { "লাইটিং":"Lighting", "গ্যাজেট":"Gadgets", "হোম":"Home", "পার্সোনাল কেয়ার":"Personal care",
   "পেট":"Pets", "বেবি":"Baby", "কিচেন":"Kitchen", "হেলথ":"Health", "ফ্যাশন":"Fashion" };
-function catLabel(c){ return LANG==="en" ? (DEMO_CATS_EN[c]||c) : c; }
-function srcName(s){ return (LANG==="en" && s.type==="demo") ? "Demo — sample catalog" : s.name; }
-var NOTE_PAIRS = [["ডেমো","Demo"],["WooCommerce রিফ্রেশ","WooCommerce refresh"],
+function catLabel(c){ return LANG==="en" ? (COMMON_CATS_EN[c]||c) : c; }
+function srcName(s){ return s.name; }
+var NOTE_PAIRS = [["WooCommerce রিফ্রেশ","WooCommerce refresh"],
   ["পেস্ট করা তালিকা ইমপোর্ট","Pasted list import"],["CSV ইমপোর্ট","CSV import"],["JSON ইমপোর্ট","JSON import"],
   ["ব্যাকএন্ড সিঙ্ক","Backend sync"]];
 function noteLabel(n){
@@ -453,7 +452,6 @@ var EN_STRINGS = {
   "চলছে": "Moving",
   "সাপ্লায়ার ক্যাটালগ": "Supplier catalog",
   "ম্যানুয়াল / CSV": "Manual / CSV",
-  "ডেমো ডেটা": "Demo data",
   " <span class=\"tag new\">নতুন</span>": " <span class=\"tag new\">New</span>",
   "শেষ হয়ে গেছে": "Out of stock",
   "বিক্রি নেই": "No sales",
@@ -465,11 +463,6 @@ var EN_STRINGS = {
   "<h2>প্রথমে একটা সোর্স যোগ করুন</h2>": "<h2>Add a source first</h2>",
   "<p>সাপ্লায়ারের <b>ড্রপশিপিং ক্যাটালগ</b> হোক বা আপনার WooCommerce শপ — প্রতিদিনের স্ন্যাপশট জমলেই টুলটা নিজে হিসাব করবে কোন প্রোডাক্ট কত দ্রুত ফুরাচ্ছে, কোথায় নতুন স্টক ঢুকেছে।</p>": "<p>Whether it's a supplier's <b>dropshipping catalog</b> or your WooCommerce shop — once daily snapshots build up, the tool works out for itself which products are running out fastest and where new stock has come in.</p>",
   "সোর্স যোগ করুন</button>": "Add a source</button>",
-  "ডেমো ডেটা দিয়ে দেখুন</button></div></div>": "Look around with demo data</button></div></div>",
-  "<div class=\"demo-banner\"><div class=\"t\"><b>ডেমো ডেটা</b> — 30 দিনের নমুনা স্ন্যাপশট, শুধু টুলটা কেমন দেখাবে বোঝার জন্য। এগুলো কোনো আসল শপ বা সাপ্লায়ারের সংখ্যা না।</div>": "<div class=\"demo-banner\"><div class=\"t\"><b>Demo data</b> — 30 days of sample snapshots, just to see how the tool looks. These aren't any real shop's or supplier's numbers.</div>",
-  "আসল সোর্স যোগ করুন</button>": "Add a real source</button>",
-  "ডেমো মুছে ফেলুন</button></div>": "Delete the demo</button></div>",
-  "ডেমো ডেটা মুছে ফেলা হয়েছে।": "Demo data deleted.",
   "সাপ্লায়ার ক্যাটালগে স্টকের গতি": "Stock movement in the supplier catalog",
   "শপের স্টকের গতি": "Stock movement in your shop",
   "<option>কোনো সোর্স নেই</option>": "<option>No source yet</option>",
@@ -628,7 +621,7 @@ var EN_STRINGS = {
   "ফাইল বা পেস্ট করে আনুন</h3>": "Bring in a file, or paste it</h3>",
   "<p class=\"hint\">CSV, JSON, Excel থেকে কপি, কিংবা <code>নাম — 1,240 available in stock</code> ধরনের লাইন — সবই চিনতে পারে।</p>": "<p class=\"hint\">CSV, JSON, a copy from Excel, or lines like <code>name — 1,240 available in stock</code> — it recognizes all of them.</p>",
   "<div class=\"f\"><label for=\"impFile\">CSV / JSON ফাইল</label><input type=\"file\" id=\"impFile\" accept=\".csv,.json,.txt,.tsv,text/csv,application/json\"></div>": "<div class=\"f\"><label for=\"impFile\">CSV / JSON file</label><input type=\"file\" id=\"impFile\" accept=\".csv,.json,.txt,.tsv,text/csv,application/json\"></div>",
-  "<div class=\"f\"><label for=\"impText\">অথবা এখানে পেস্ট করুন</label><textarea id=\"impText\" placeholder=\"name,stock,sku,category&#10;Sample Table Lamp,1240,SKU-01,Lighting&#10;Sample Storage Box,86,SKU-02,Home\"></textarea></div>": "<div class=\"f\"><label for=\"impText\">Or paste it here</label><textarea id=\"impText\" placeholder=\"name,stock,sku,category&#10;Sample Table Lamp,1240,SKU-01,Lighting&#10;Sample Storage Box,86,SKU-02,Home\"></textarea></div>",
+  "<div class=\"f\"><label for=\"impText\">অথবা এখানে পেস্ট করুন</label><textarea id=\"impText\" placeholder=\"name,stock,sku,category&#10;Table Lamp,1240,SKU-01,Lighting&#10;Storage Box,86,SKU-02,Home\"></textarea></div>": "<div class=\"f\"><label for=\"impText\">Or paste it here</label><textarea id=\"impText\" placeholder=\"name,stock,sku,category&#10;Table Lamp,1240,SKU-01,Lighting&#10;Storage Box,86,SKU-02,Home\"></textarea></div>",
   "<div class=\"f\" style=\"flex:1 1 150px\"><label for=\"impDate\">কোন তারিখের স্টক</label><input type=\"date\" id=\"impDate\" value=\"": "<div class=\"f\" style=\"flex:1 1 150px\"><label for=\"impDate\">Which date is this stock from</label><input type=\"date\" id=\"impDate\" value=\"",
   "<div class=\"f\" style=\"flex:1 1 170px\"><label for=\"impMode\">কীভাবে জমবে</label><select class=\"field\" id=\"impMode\" style=\"width:100%\">": "<div class=\"f\" style=\"flex:1 1 170px\"><label for=\"impMode\">How it should be saved</label><select class=\"field\" id=\"impMode\" style=\"width:100%\">",
   "<option value=\"merge\">আংশিক আপডেট (বাকিরা থাকবে)</option><option value=\"replace\">পুরো ক্যাটালগ (ওই দিনটা বদলে যাবে)</option></select></div>": "<option value=\"merge\">Partial update (the rest stay)</option><option value=\"replace\">Whole catalog (replaces that day)</option></select></div>",
@@ -736,7 +729,6 @@ var EN_STRINGS = {
   "। কাল আবার রিফ্রেশ করলেই গতি দেখা যাবে।": ". Refresh again tomorrow and the pace will show.",
   "<div class=\"sheet-head\"><h2>স্টক আনা যায়নি</h2><button class=\"x\" id=\"sheetX\" aria-label=\"বন্ধ করুন\">": "<div class=\"sheet-head\"><h2>Couldn't bring the stock in</h2><button class=\"x\" id=\"sheetX\" aria-label=\"Close\">",
   "CSV দিয়ে আনুন</button></div>": "Bring it in as CSV</button></div>",
-  "এটা ডেমো ডেটা — আসল স্টক আনতে সাপ্লায়ার বা শপের সোর্স যোগ করুন।": "This is demo data — add a supplier or shop source to bring in real stock.",
   "</b>। ": "</b>. ",
   ")।": ")."
 };
@@ -811,7 +803,7 @@ function bnDateShort(s){ if(!s) return "—"; var d=parseD(s); return d.getDate(
 var DB = load();
 function load(){
   try{ var raw = localStorage.getItem(LS_KEY); if(raw){ var d = JSON.parse(raw); if(d && d.sources) return d; } }catch(e){}
-  return { sources:[], snapshots:{}, activeId:null, settings:{low:20, fastDays:7}, seeded:false };
+  return { sources:[], snapshots:{}, activeId:null, settings:{low:20, fastDays:7} };
 }
 function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(DB)); }catch(e){ toast(T("ডেটা সেভ করা যায়নি — ব্রাউজারের স্টোরেজ ভরে গেছে হতে পারে।")); } }
 function uid(){ return "s"+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
@@ -820,89 +812,35 @@ function snapsOf(id){ return (DB.snapshots[id]||[]).slice().sort(function(a,b){ 
 
 var UI = { tab:"ranking", preset:"7d", from:null, to:null, search:"", sort:"velocity", status:"all", cat:"all", rankMode:"out", rankAll:false, prodN:300 };
 
-/* ================================================================
-   Demo data — clearly labelled, one tap to remove
-   ================================================================ */
-function seededRand(seed){ var x = seed%2147483647; if(x<=0) x+=2147483646; return function(){ x = x*16807%2147483647; return (x-1)/2147483646; }; }
-function makeDemo(){
-  var specs = [
-    ["Table Lamp","লাইটিং",640,26,0,0],
-    ["Phone Stand","গ্যাজেট",420,17,12,300],
-    ["Storage Box (Large)","হোম",380,11,0,0],
-    ["Cotton Bath Towel","হোম",1250,31,18,600],
-    ["Travel Water Bottle","হোম",2100,44,0,0],
-    ["Desk Organizer","হোম",290,13,0,0],
-    ["Pet Food Bowl","পেট",160,6,0,0],
-    ["Baby Feeding Bottle","বেবি",540,9,20,400],
-    ["Non-stick Frying Pan","কিচেন",310,14,0,0],
-    ["Laundry Basket","হোম",480,7,0,0],
-    ["Wireless Mouse","গ্যাজেট",1800,22,9,900],
-    ["Face Wash 150ml","পার্সোনাল কেয়ার",130,5,0,0],
-    ["Yoga Mat","হেলথ",260,2,0,0],
-    ["Spice Jar Set","কিচেন",390,4,15,250],
-    ["Notebook Set (3 Pcs)","হোম",95,8,0,0],
-    ["Rain Umbrella","ফ্যাশন",720,3,0,0],
-    ["Electric Kettle","কিচেন",450,10,0,0],
-    ["Night Light","লাইটিং",180,1,0,0],
-    ["Cotton Bedsheet","হোম",340,12,24,500],
-    ["Digital Kitchen Scale","কিচেন",210,6,0,0]
-  ];
-  var id = "demo";
-  var snaps = [];
-  var stocks = specs.map(function(s){ return s[2]; });
-  var start = addDays(today(), -30);
-  for(var day=0; day<=30; day++){
-    if(day>0){
-      specs.forEach(function(s,i){
-        var r = seededRand(i*977 + day*131 + 7)();
-        var out = Math.round(s[3] * (0.55 + r*0.95));
-        if(day%7===5) out = Math.round(out*1.5);            // weekend bump
-        stocks[i] = Math.max(0, stocks[i]-out);
-        if(s[4] && day===s[4]) stocks[i] += s[5];           // restock event
-      });
-    }
-    snaps.push({
-      date: addDays(start, day), ts: parseD(addDays(start,day)).getTime(),
-      note: "ডেমো",
-      products: specs.map(function(s,i){
-        return { key:"demo-"+i, name:s[0], sku:"DEMO-"+(1000+i), cat:s[1], stock:stocks[i], price:null, img:"" };
-      })
-    });
-  }
-  DB.sources = DB.sources.filter(function(s){return s.id!==id;});
-  DB.sources.unshift({ id:id, type:"demo", name:"ডেমো — নমুনা ক্যাটালগ", url:"", userId:"" });
-  DB.snapshots[id] = snaps;
-  DB.activeId = id;
-  DB.demoVersion = 2;
-  save();
-}
-/* Earlier versions shipped a demo and a default source name that pointed
-   at one particular supplier and product line. Anything still sitting in
-   a browser under those defaults gets swapped for the neutral sample;
-   names and data the user entered themselves are left exactly as they are. */
+/* Earlier versions seeded a sample catalog on first open and shipped a
+   default source name that pointed at one particular supplier. This is
+   the public Stock Tracker, so any of that still sitting in a browser
+   (or arriving in an old backup) is removed outright rather than
+   renamed — the tool starts empty and only ever shows stock the user
+   connected or imported themselves. Names and data the user entered
+   themselves are left exactly as they are. */
 function normalizeSavedDefaults(){
   var changed=false;
+  var removed=(DB.sources||[]).filter(function(s){ return s.id==="demo" || s.type==="demo"; });
+  if(removed.length){
+    DB.sources=DB.sources.filter(function(s){ return s.id!=="demo" && s.type!=="demo"; });
+    removed.forEach(function(s){ delete DB.snapshots[s.id]; });
+    changed=true;
+  }
+  if(DB.snapshots && DB.snapshots["demo"]){ delete DB.snapshots["demo"]; changed=true; }
+  if("demoVersion" in DB){ delete DB.demoVersion; changed=true; }
+  if("seeded" in DB){ delete DB.seeded; changed=true; }
+  if(!DB.sources.some(function(s){ return s.id===DB.activeId; })){
+    DB.activeId = DB.sources.length ? DB.sources[0].id : null;
+    changed=true;
+  }
   (DB.sources||[]).forEach(function(s){
     if(s.type==="boneek"){ s.type="catalog"; changed=true; }
     if(s.name==="Boneek ক্যাটালগ"){ s.name="সাপ্লায়ার ক্যাটালগ"; changed=true; }
     if(s.name==="Boneek catalog"){ s.name="Supplier catalog"; changed=true; }
   });
-  var hasDemo=(DB.sources||[]).some(function(s){ return s.id==="demo"; });
-  if(hasDemo && DB.demoVersion!==2){
-    var keep=DB.activeId;
-    makeDemo();                       /* neutral sample goods, same 30 days */
-    DB.activeId = (DB.sources.some(function(s){ return s.id===keep; }) ? keep : "demo");
-    changed=true;
-  }
   if(changed) save();
 }
-function removeDemo(){
-  DB.sources = DB.sources.filter(function(s){return s.id!=="demo";});
-  delete DB.snapshots["demo"];
-  if(DB.activeId==="demo") DB.activeId = DB.sources.length ? DB.sources[0].id : null;
-  save();
-}
-
 /* ================================================================
    Core maths — snapshot diffs
    Baseline = last snapshot on/before "from" (else first in range).
@@ -1015,8 +953,8 @@ function currentData(){
    ================================================================ */
 var $ = function(id){ return document.getElementById(id); };
 /* a function, not a constant, so the labels follow a language switch */
-function typeLabel(t){ return { catalog:T("সাপ্লায়ার ক্যাটালগ"), woo:"WooCommerce", manual:T("ম্যানুয়াল / CSV"), demo:T("ডেমো ডেটা") }[t]; }
-var TYPE_ICON = { catalog:"layers", woo:"store", manual:"list", demo:"box" };
+function typeLabel(t){ return { catalog:T("সাপ্লায়ার ক্যাটালগ"), woo:"WooCommerce", manual:T("ম্যানুয়াল / CSV") }[t] || t; }
+var TYPE_ICON = { catalog:"layers", woo:"store", manual:"list" };
 
 function toast(msg){
   var t=$("toast"); t.textContent=msg; t.classList.add("show");
@@ -1045,16 +983,14 @@ function render(){
   renderTopbar();
   if(!src){
     $("app").hidden = true;
-    $("demoBanner").innerHTML = "";
     $("pageTitle").textContent = T("ক্যাটালগ স্টকের গতি, এক নজরে");
     $("emptyState").innerHTML =
       '<div class="empty" style="margin-top:22px"><div class="big">'+ic("layers")+'</div>'+
       T('<h2>প্রথমে একটা সোর্স যোগ করুন</h2>')+
       T('<p>সাপ্লায়ারের <b>ড্রপশিপিং ক্যাটালগ</b> হোক বা আপনার WooCommerce শপ — প্রতিদিনের স্ন্যাপশট জমলেই টুলটা নিজে হিসাব করবে কোন প্রোডাক্ট কত দ্রুত ফুরাচ্ছে, কোথায় নতুন স্টক ঢুকেছে।</p>')+
       '<div class="row"><button class="btn primary" id="emptyAdd">'+ic("plug")+T('সোর্স যোগ করুন</button>')+
-      '<button class="btn" id="emptyDemo">'+ic("box")+T('ডেমো ডেটা দিয়ে দেখুন</button></div></div>');
+      '</div></div>';
     $("emptyAdd").onclick = function(){ showSourceForm(); };
-    $("emptyDemo").onclick = function(){ makeDemo(); UI.from=UI.to=null; applyPreset("7d"); render(); };
     /* A fresh browser with nothing in it still has to be able to reach
        the backend, because that's where the sources already are. */
     var be=document.createElement("div"); be.style.marginTop="22px";
@@ -1064,14 +1000,6 @@ function render(){
   $("app").hidden = false;
   $("emptyState").innerHTML = "";
   var d = currentData();
-  $("demoBanner").innerHTML = src.type==="demo" ?
-    T('<div class="demo-banner"><div class="t"><b>ডেমো ডেটা</b> — 30 দিনের নমুনা স্ন্যাপশট, শুধু টুলটা কেমন দেখাবে বোঝার জন্য। এগুলো কোনো আসল শপ বা সাপ্লায়ারের সংখ্যা না।</div>')+
-    '<button class="btn small" id="demoAddReal">'+ic("plug")+T('আসল সোর্স যোগ করুন</button>')+
-    '<button class="btn small danger" id="demoRemove">'+ic("trash")+T('ডেমো মুছে ফেলুন</button></div>') : "";
-  if(src.type==="demo"){
-    $("demoAddReal").onclick = showSourceForm;
-    $("demoRemove").onclick = function(){ removeDemo(); UI.from=UI.to=null; if(activeSource()) applyPreset("7d"); render(); toast(T("ডেমো ডেটা মুছে ফেলা হয়েছে।")); };
-  }
   $("pageTitle").textContent = src.type==="catalog" ? T("সাপ্লায়ার ক্যাটালগে স্টকের গতি")
     : src.type==="woo" ? T("শপের স্টকের গতি") : T("ক্যাটালগ স্টকের গতি, এক নজরে");
   renderRange(d); renderStats(d); renderTabs(d);
@@ -1099,10 +1027,10 @@ function renderCurrentSource(src, snaps, last){
     el.innerHTML = '<div class="current-source-in">'+
       '<div class="current-icon" aria-hidden="true">'+ic("box")+'</div>'+
       '<div class="current-main">'+
-        '<div class="current-label">'+L("এখন কোনো সোর্সে নেই","You're not in any source right now")+'</div>'+
-        '<div class="current-name">'+L("কোনো সোর্স বেছে নেওয়া নেই","No source selected")+'</div>'+
-        '<div class="current-meta">'+L("সোর্স যোগ করলেই অ্যাকাউন্টের নামটা এখানে বড় করে থাকবে, যাতে সবসময় বোঝা যায় নিচের ডেটা কার।",
-                                       "Add a source and its account name will sit here in large type, so it's always clear whose data is below.")+'</div>'+
+        '<div class="current-label">'+L("স্টক ম্যানেজমেন্ট","Stock management")+'</div>'+
+        '<div class="current-name">Stock Tracker</div>'+
+        '<div class="current-meta">'+L("সাপ্লায়ার ক্যাটালগ বা WooCommerce শপ যোগ করুন — তারপর ওই অ্যাকাউন্টের নামটা এখানে বড় করে থাকবে, যাতে সবসময় বোঝা যায় নিচের ডেটা কার।",
+                                       "Add a supplier catalog or a WooCommerce shop — its account name will then sit here in large type, so it's always clear whose data is below.")+'</div>'+
       '</div></div>';
     return;
   }
@@ -1120,9 +1048,7 @@ function renderCurrentSource(src, snaps, last){
   el.innerHTML = '<div class="current-source-in">'+
     '<div class="current-icon" aria-hidden="true">'+ic(TYPE_ICON[src.type])+'</div>'+
     '<div class="current-main">'+
-      '<div class="current-label">'+(src.type==="demo"
-        ? L("এখন ডেমো ডেটা দেখানো হচ্ছে — এটা কোনো আসল অ্যাকাউন্ট না","You're viewing demo data — this isn't a real account")
-        : L("এখন এই সোর্সের ডেটা দেখানো হচ্ছে","You're viewing data from this source"))+'</div>'+
+      '<div class="current-label">Stock Tracker · '+L("এখন এই সোর্সের ডেটা দেখানো হচ্ছে","You're viewing data from this source")+'</div>'+
       '<div class="current-name">'+esc(srcName(src))+'</div>'+
       '<div class="current-meta">'+meta.join(" · ")+'</div>'+
     '</div>'+
@@ -1147,7 +1073,7 @@ function renderTopbar(){
     var last = snaps.length ? snaps[snaps.length-1] : null;
     var lst = loginState(src);
     renderCurrentSource(src, snaps, last);
-    $("srcSub").textContent = (src.type==="demo" ? "" : (lst.k==="saved"?"● ":"○ ")+lst.short+" · ") + typeLabel(src.type) + (last ? T(" · শেষ স্ন্যাপশট ")+bnDate(last.date)+" · "+snaps.length+T(" দিনের ডেটা") : T(" · এখনো স্ন্যাপশট নেই"));
+    $("srcSub").textContent = (lst.k==="saved"?"● ":"○ ")+lst.short+" · " + typeLabel(src.type) + (last ? T(" · শেষ স্ন্যাপশট ")+bnDate(last.date)+" · "+snaps.length+T(" দিনের ডেটা") : T(" · এখনো স্ন্যাপশট নেই"));
   } else {
     renderCurrentSource(null, [], null);
     $("srcSub").textContent = T("সাপ্লায়ার ক্যাটালগ বা WooCommerce");
@@ -1680,7 +1606,7 @@ function renderImport(d){
       '<div class="card"><h3>'+ic("upload")+T('ফাইল বা পেস্ট করে আনুন</h3>')+
       T('<p class="hint">CSV, JSON, Excel থেকে কপি, কিংবা <code>নাম — 1,240 available in stock</code> ধরনের লাইন — সবই চিনতে পারে।</p>')+
       T('<div class="f"><label for="impFile">CSV / JSON ফাইল</label><input type="file" id="impFile" accept=".csv,.json,.txt,.tsv,text/csv,application/json"></div>')+
-      T('<div class="f"><label for="impText">অথবা এখানে পেস্ট করুন</label><textarea id="impText" placeholder="name,stock,sku,category&#10;Sample Table Lamp,1240,SKU-01,Lighting&#10;Sample Storage Box,86,SKU-02,Home"></textarea></div>')+
+      T('<div class="f"><label for="impText">অথবা এখানে পেস্ট করুন</label><textarea id="impText" placeholder="name,stock,sku,category&#10;Table Lamp,1240,SKU-01,Lighting&#10;Storage Box,86,SKU-02,Home"></textarea></div>')+
       '<div style="display:flex;gap:10px;flex-wrap:wrap">'+
         T('<div class="f" style="flex:1 1 150px"><label for="impDate">কোন তারিখের স্টক</label><input type="date" id="impDate" value="')+today()+'"></div>'+
         T('<div class="f" style="flex:1 1 170px"><label for="impMode">কীভাবে জমবে</label><select class="field" id="impMode" style="width:100%">')+
@@ -1733,7 +1659,7 @@ function renderImport(d){
         var j=JSON.parse(t);
         if(!j.sources||!j.snapshots) throw new Error(T("এটা স্টক ট্র্যাকারের ব্যাকআপ না।"));
         confirmSheet(T("ব্যাকআপ ফেরাবেন?"),T("এখনকার সোর্স আর স্ন্যাপশটের জায়গায় ব্যাকআপের ডেটা বসবে। API key আবার বসাতে হবে, কারণ সেগুলো ব্যাকআপে থাকে না।"),T("ফেরান"),function(){
-          DB.sources=j.sources; DB.snapshots=j.snapshots; DB.settings=j.settings||DB.settings; DB.activeId=j.activeId; DB.demoVersion=j.demoVersion; normalizeSavedDefaults();
+          DB.sources=j.sources; DB.snapshots=j.snapshots; DB.settings=j.settings||DB.settings; DB.activeId=j.activeId; normalizeSavedDefaults();
           sessionKeys={}; sessionAccounts={};
           save(); UI.from=UI.to=null; if(activeSource()) applyPreset("7d"); render(); toast(T("ব্যাকআপ ফেরানো হয়েছে।"));
         });
@@ -1822,8 +1748,6 @@ function whenText(ts){
   return bnDate(dstr(d))+", "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
 }
 function loginState(s){
-  if(s.type==="demo") return { k:"demo", dot:"", short:L("ডেমো","Demo"),
-    label:L("ডেমো ডেটা — লগইন লাগে না","Demo data — no login needed"), detail:"" };
   if(s.type==="woo"){
     if(wooKeyOf(s) && s.loginExpired) return { k:"expired", dot:"bad",
       short:L("আবার লগইন লাগবে","Login expired"),
@@ -1884,9 +1808,9 @@ function refreshLoginDom(s){
   var sum=$("loginSummary"); if(sum) sum.innerHTML=loginSummaryHtml();
 }
 function loginSummaryHtml(){
-  var real=DB.sources.filter(function(x){return x.type!=="demo";});
-  if(!real.length) return L("আসল সোর্স যোগ করার সময় “এই ব্রাউজারে লগইন মনে রাখুন” চালু রাখলেই একবারই লগইন করতে হবে।",
-                             "Add a real source with “stay logged in on this browser” on, and you'll only log in once.");
+  var real=DB.sources;
+  if(!real.length) return L("সোর্স যোগ করার সময় “এই ব্রাউজারে লগইন মনে রাখুন” চালু রাখলেই একবারই লগইন করতে হবে।",
+                             "Add a source with “stay logged in on this browser” on, and you'll only log in once.");
   var n={saved:0,session:0,out:0,expired:0};
   real.forEach(function(x){ var k=loginState(x).k; if(n[k]!=null) n[k]++; });
   var parts=[];
@@ -2090,7 +2014,7 @@ function syncCardHtml(){
         : L("এই ব্রাউজারে এখনো ব্যাকএন্ড কানেক্ট করা নেই।","No backend is connected in this browser yet."))+'</span></div></div>';
 }
 function loginCardHtml(){
-  var anyLogin=DB.sources.some(function(s){ return s.type!=="demo" && (wooKeyOf(s)||accountOf(s)); });
+  var anyLogin=DB.sources.some(function(s){ return wooKeyOf(s)||accountOf(s); });
   return '<div class="card login-card"><h3>'+ic("lock")+L("এই ব্রাউজারে লগইন মনে রাখা","Staying logged in on this browser")+'</h3>'+
     '<p class="hint" id="loginSummary" style="margin-bottom:4px">'+loginSummaryHtml()+'</p>'+
     '<ol class="steps">'+
@@ -2128,7 +2052,7 @@ function renderSources(d){
       var last=snaps[snaps.length-1];
       var st=loginState(s);
       return '<div class="src-card"><div class="source-dot">'+ic(TYPE_ICON[s.type])+'</div>'+
-      '<div class="info"><h4>'+esc(srcName(s))+' <span class="tag '+(s.type==="demo"?"low":"stable")+'">'+typeLabel(s.type)+'</span>'+
+      '<div class="info"><h4>'+esc(srcName(s))+' <span class="tag stable">'+typeLabel(s.type)+'</span>'+
       (d.src.id===s.id?T(' <span class="tag restock">এখন দেখছেন</span>'):"")+'</h4>'+
       (s.url?T('<div class="kv">ওয়েবসাইট: <b>')+esc(s.url)+'</b></div>':"")+
       (s.type==="catalog"||s.type==="manual"
@@ -2140,7 +2064,7 @@ function renderSources(d){
              :s.ck?L("(এই ব্রাউজারে সেভ করা, read-only)","(saved on this browser, read-only)")
              :sessionKeys[s.id]?T("(এই সেশনের জন্য, সেভ করা নেই)"):T("(দেওয়া নেই)"))+'</span></div>':"")+
       '<div class="kv num">'+snaps.length+T(' দিনের স্ন্যাপশট')+(last?T(' · শেষ ')+bnDate(last.date)+' · '+last.products.length+T('টা প্রোডাক্ট'):"")+'</div>'+
-      (s.type==="demo"?"":'<div class="src-login" data-login-status="'+esc(s.id)+'">'+loginStatusHtml(s)+'</div>')+
+      '<div class="src-login" data-login-status="'+esc(s.id)+'">'+loginStatusHtml(s)+'</div>'+
       '</div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
         (d.src.id!==s.id?'<button class="btn small" data-open-src="'+esc(s.id)+T('">খুলুন</button>'):"")+
@@ -2149,7 +2073,7 @@ function renderSources(d){
                                         '<button class="btn small" data-login-src="'+esc(s.id)+'">'+ic("lock")+L("Key বদলান","Change keys")+'</button>':"")+
         (s.type==="catalog"||s.type==="manual"?'<button class="btn small'+(st.k==="out"?" primary":"")+'" data-login-src="'+esc(s.id)+'">'+ic("lock")+(st.k==="out"?L("অ্যাকাউন্ট সেভ করুন","Save account"):L("অ্যাকাউন্ট বদলান","Change account"))+'</button>':"")+
         (s.url?'<a class="btn small" href="'+esc(s.url)+'" target="_blank" rel="noopener">'+ic("external")+(s.type==="catalog"?L("ক্যাটালগ খুলুন","Open catalog"):L("সাইট","Site"))+'</a>':"")+
-        (s.type!=="demo" && (wooKeyOf(s)||accountOf(s))?'<button class="btn small" data-logout-src="'+esc(s.id)+'">'+L("লগআউট","Log out")+'</button>':"")+
+        ((wooKeyOf(s)||accountOf(s))?'<button class="btn small" data-logout-src="'+esc(s.id)+'">'+L("লগআউট","Log out")+'</button>':"")+
         '<button class="btn small danger" data-del-src="'+esc(s.id)+'">'+ic("trash")+T('মুছুন</button>')+
       '</div></div>';
     }).join("")+
@@ -2195,7 +2119,7 @@ function renderSources(d){
     confirmSheet(T("সোর্সটা মুছে ফেলবেন?"), "<b>"+esc(srcName(s))+T("</b> আর তার সব স্ন্যাপশট মুছে যাবে। ফেরানো যাবে না — দরকার হলে আগে ব্যাকআপ নামিয়ে নিন।"), T("মুছে ফেলুন"), function(){
       DB.sources=DB.sources.filter(function(x){return x.id!==s.id;});
       delete DB.snapshots[s.id]; delete sessionKeys[s.id]; delete sessionAccounts[s.id];
-      if(s.type!=="demo") backendCallQuiet("deleteSource",{sourceId:s.id});
+      backendCallQuiet("deleteSource",{sourceId:s.id});
       if(DB.activeId===s.id) DB.activeId=DB.sources.length?DB.sources[0].id:null;
       save(); UI.from=UI.to=null; if(activeSource()) applyPreset("7d"); render();
     });
@@ -2504,7 +2428,7 @@ function backendSourcePayload(s){
   if(k) out.credentials = { ck:k.ck, cs:k.cs };   /* one way, to the server */
   return out;
 }
-function realSources(){ return DB.sources.filter(function(s){ return s.type!=="demo"; }); }
+function realSources(){ return DB.sources; }
 
 function backendPushSources(){
   var list = realSources();
@@ -2521,7 +2445,7 @@ function backendPushSources(){
 function backendPushSnapshotQuiet(sourceId, date){
   if(!backendConnected()) return;
   var s = DB.sources.find(function(x){ return x.id===sourceId; });
-  if(!s || s.type==="demo") return;
+  if(!s) return;
   var sn = (DB.snapshots[sourceId]||[]).find(function(x){ return x.date===date; });
   if(!sn) return;
   backendPushSources().then(function(){
@@ -2550,6 +2474,7 @@ function backendPushAll(onProgress){
 function backendMerge(state){
   var changed = false;
   (state.sources||[]).forEach(function(bs){
+    if(bs.id==="demo" || bs.type==="demo") return;   /* a sample catalog never comes back in */
     var s = DB.sources.find(function(x){ return x.id===bs.id; });
     if(!s){
       s = { id:bs.id, type:bs.type, name:bs.name, url:bs.url||"", userId:bs.userId||"",
@@ -2760,7 +2685,7 @@ function renderBackend(el){
   };
   var pushBtn=el.querySelector("#bePush");
   if(pushBtn) pushBtn.onclick=function(){
-    if(!realSources().length){ st.error=L("পাঠানোর মতো আসল সোর্স নেই এখনো — ডেমো ডেটা সার্ভারে যায় না।","There's no real source to push yet, and demo data never goes to the server."); render(); return; }
+    if(!realSources().length){ st.error=L("পাঠানোর মতো সোর্স নেই এখনো — আগে একটা সোর্স যোগ করুন।","There's no source to push yet — add one first."); render(); return; }
     busy(L("সোর্স আর ইতিহাস সার্ভারে যাচ্ছে…","Pushing sources and history…"));
     backendPushAll(function(s,n){
       var m=el.querySelector("#beMsg");
@@ -2810,7 +2735,7 @@ function renderBackend(el){
    the subtitle, the date presets, labels, and the switches themselves. */
 function applyStaticLang(){
   var en = LANG==="en";
-  document.title = en ? "Stock Tracker — Stock Management Tool" : "স্টক ট্র্যাকার — Stock Management Tool";
+  document.title = en ? "Stock Tracker — Stock Management" : "Stock Tracker — স্টক ম্যানেজমেন্ট";
   $("pageSub").textContent = en
     ? "Every refresh gets compared with the previous snapshot — which products are running out fastest, where new stock has come in, and what's about to sell out."
     : "প্রতিটা রিফ্রেশে আগের স্ন্যাপশটের সাথে তুলনা হয় — কোন প্রোডাক্ট কত দ্রুত ফুরাচ্ছে, কোথায় নতুন স্টক ঢুকেছে, আর কোনটা ফুরিয়ে যাওয়ার মুখে।";
@@ -2866,7 +2791,6 @@ $("addSourceBtn").addEventListener("click",showSourceForm);
 $("refreshBtn").addEventListener("click",function(){
   var s=activeSource(); if(!s) return;
   if(s.type==="woo") refreshWoo(s);
-  else if(s.type==="demo"){ toast(T("এটা ডেমো ডেটা — আসল স্টক আনতে সাপ্লায়ার বা শপের সোর্স যোগ করুন।")); }
   else { UI.tab="import"; render(); setTimeout(function(){ var t=$("impText"); if(t) t.scrollIntoView({behavior:"smooth",block:"center"}); },60); }
 });
 document.querySelectorAll("#presetSeg button").forEach(function(b){
@@ -2885,8 +2809,8 @@ document.querySelectorAll("#presetSeg button").forEach(function(b){
 });
 
 normalizeSavedDefaults();
-/* first open: demo preview, so the design can be judged before connecting */
-if(!DB.sources.length && !DB.seeded){ DB.seeded=true; makeDemo(); }
+/* First open starts empty: Stock Tracker only ever shows stock from a
+   source the user connected or imported, never a built-in catalog. */
 /* Reopening the browser: the saved source is already active in DB, so
    this only has to put the user back on the tab and dates they left.
    No login screen, nothing to type again. */
