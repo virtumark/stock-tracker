@@ -119,7 +119,9 @@ def from_boneek(s):
     # ONLY Dropshipping > Find Products catalog; stock on detail pages
     out, seen = [], set()
     for page in range(1, 80):
-        html = get(s, f"https://app.boneek.net/dropshipping/find-products?page={page}").text
+        r = get(s, f"https://app.boneek.net/dropshipping/find-products?page={page}")
+        html = r.text
+        print("catalog", page, r.status_code, len(html), r.url)
         ids = list(dict.fromkeys(re.findall(r"/dropshipping/([0-9a-f-]{36})/details", html)))
         ids = [i for i in ids if i not in seen]
         if not ids:
