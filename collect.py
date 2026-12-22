@@ -149,12 +149,12 @@ def from_boneek(s):
                 print("detail snippet", d[max(0,i-200):i+200] if i>=0 else d[:500])
             t = re.search(r"<h1[^>]*>([^<]+)</h1>", d) or re.search(r'property="og:title" content="([^"]+)"', d) or re.search(r"<title>([^<]+)</title>", d)
             name = re.sub(r"\s*[-|].*$", "", t.group(1)).strip() if t else pid
-            if name.lower() in ("product details", "details", ""):
+            if name.lower() in ("product details", "details", "learning center", ""):
                 d2 = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", d, flags=re.S)
                 txt = re.sub(r"<[^>]+>", "\n", d2)
                 lines = [x.strip() for x in txt.splitlines() if x.strip()]
                 i = next((j for j,x in enumerate(lines) if "available in stock" in x), 0)
-                cand = [x for x in lines[max(0,i-10):i] if len(x) > 3 and x.lower() not in ("product details",) and not re.fullmatch(r"[0-9a-f-]{20,}|[\d,]+", x) and re.search(r"[A-Za-z]{3}", x)]
+                cand = [x for x in lines[max(0,i-10):i] if len(x) > 3 and x.lower() not in ("product details","learning center","dashboard","orders","products","dropshipping","settings","addons","online store") and not re.fullmatch(r"[0-9a-f-]{20,}|[\d,]+", x) and re.search(r"[A-Za-z]{3}", x)]
                 name = max(cand, key=len) if cand else pid
                 print("name", name)
             return {"id": pid, "name": name, "stock": m.group(1) if m else None}
