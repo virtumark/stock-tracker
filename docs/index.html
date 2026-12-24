@@ -66,7 +66,7 @@ tr:last-child td{border-bottom:0}
   <div class="tw"><table>
     <thead><tr>
       <th>#</th><th>প্রোডাক্ট</th><th>এখন</th><th id="hBefore">আগে</th><th>পরিবর্তন</th>
-      <th>নতুন এসেছে</th><th>বের হয়েছে</th><th>প্রতিদিন যাচ্ছে</th><th>কত দিন চলবে</th><th>অবস্থা</th>
+      <th>নতুন এসেছে</th><th>বের হয়েছে</th><th>সম্ভাব্য রিটার্ন রেশিও</th><th>প্রতিদিন যাচ্ছে</th><th>কত দিন চলবে</th><th>অবস্থা</th>
     </tr></thead>
     <tbody id="rows"></tbody>
   </table></div>
@@ -95,7 +95,7 @@ function init(){
   render();
 }
 function render(){
-  if(W==="custom"){const a=$("from").value,b=$("to").value;D.products.forEach(p=>{const h=p.history||[];const before=[...h].reverse().find(x=>x[0]<=a),after=[...h].reverse().find(x=>x[0]<=b);let inn=0,out=0,prev=null;h.filter(x=>x[0]>=a&&x[0]<=b).forEach(x=>{if(prev!=null){const d=x[1]-prev;d>0?inn+=d:out+=-d}prev=x[1]});const span=Math.max(1,(new Date(b)-new Date(a))/864e5);p.custom={before:before?before[1]:null,change:before&&after?after[1]-before[1]:null,in:inn,out:out,per_day:out/span,partial:!before};});D.summary.custom_in=D.products.reduce((s,p)=>s+p.custom.in,0);D.summary.custom_out=D.products.reduce((s,p)=>s+p.custom.out,0);}
+  if(W==="custom"){const a=$("from").value,b=$("to").value;D.products.forEach(p=>{const h=p.history||[];const before=[...h].reverse().find(x=>x[0]<=a),after=[...h].reverse().find(x=>x[0]<=b);let inn=0,out=0,ret=0,prev=null;h.filter(x=>x[0]>=a&&x[0]<=b).forEach(x=>{if(prev!=null){const d=x[1]-prev;d>0?(inn+=d,d<=99&&(ret+=d)):out+=-d}prev=x[1]});const span=Math.max(1,(new Date(b)-new Date(a))/864e5);p.custom={before:before?before[1]:null,change:before&&after?after[1]-before[1]:null,in:inn,out:out,return_in:ret,return_ratio:out?Math.round(ret/out*1000)/10:null,per_day:out/span,partial:!before};});D.summary.custom_in=D.products.reduce((s,p)=>s+p.custom.in,0);D.summary.custom_out=D.products.reduce((s,p)=>s+p.custom.out,0);}
   const S=D.summary;
   $("cards").innerHTML=[
     [S.products,"মোট প্রোডাক্ট"],[S.total_stock,"মোট স্টক (পিস)"],
@@ -113,18 +113,18 @@ function render(){
     left:(a,b)=>dl(a)-dl(b),drop:(a,b)=>(a[W].change??0)-(b[W].change??0),in:(a,b)=>b[W].in-a[W].in,
     most:(a,b)=>b.stock-a.stock,least:(a,b)=>a.stock-b.stock,name:(a,b)=>a.name.localeCompare(b.name)};
   P.sort(sorters[sort]);
-  if(!P.length){$("rows").innerHTML='<tr><td colspan="10" class="empty">কিছু পাওয়া যায়নি</td></tr>';return;}
+  if(!P.length){$("rows").innerHTML='<tr><td colspan="11" class="empty">কিছু পাওয়া যায়নি</td></tr>';return;}
   $("rows").innerHTML=P.map((p,i)=>{const w=p[W];
     const ch=w.change==null?"-":`<span class="${w.change>0?"up":w.change<0?"dn":""}">${sg(w.change)}</span>`;
     return `<tr><td>${i+1}</td><td>${esc(p.name)}<br><small style="color:var(--mute)">${esc(p.id)}${p.price?" | "+f(p.price)+" TK":""}</small></td>
     <td><b>${f(p.stock)}</b></td><td>${f(w.before)}</td><td>${ch}</td>
-    <td class="up">${w.in?"+"+f(w.in):"-"}</td><td class="dn">${w.out?"-"+f(w.out):"-"}</td>
+    <td class="up">${w.in?"+"+f(w.in):"-"}</td><td class="dn">${w.out?"-"+f(w.out):"-"}</td><td>${w.return_ratio==null?"-":f(w.return_ratio)+"%"}${w.return_in?"<br><small style=\"color:var(--mute)\">রিটার্ন "+f(w.return_in)+"</small>":""}</td>
     <td>${w.per_day==null?"-":f(w.per_day)}</td>
     <td>${p.status==="out"?"0":p.days_left==null?"-":f(p.days_left)+" দিন"}</td>
     <td><span class="pill ${p.status}">${lbl[p.status]}</span></td></tr>`}).join("");
   const partial=D.products[0][W].partial;
   $("note").textContent=partial?"সতর্কতা: "+wname[W]+" আগের পুরো ডেটা এখনো জমেনি। এখন পর্যন্ত যতটুকু জমেছে তা দিয়ে হিসাব দেখানো হচ্ছে।":
-    "'নতুন এসেছে' মানে দুই স্ন্যাপশটের মধ্যে স্টক বেড়েছে, 'বের হয়েছে' মানে কমেছে। কত দিন চলবে = এখনকার স্টক / প্রতিদিন যাচ্ছে।";
+    "'সম্ভাব্য রিটার্ন রেশিও' = ৯৯ পিস বা তার কম নতুন আসা (রিটার্ন) / বের হয়েছে × ১০০; একবারে ১০০+ আসা merchant restock ধরে বাদ। 'নতুন এসেছে' মানে দুই স্ন্যাপশটের মধ্যে স্টক বেড়েছে, 'বের হয়েছে' মানে কমেছে। কত দিন চলবে = এখনকার স্টক / প্রতিদিন যাচ্ছে।";
 }
 function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 </script>
