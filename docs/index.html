@@ -98,7 +98,7 @@ function init(){
   render();
 }
 function render(){
-  if(W==="custom"){const a=$("from").value,b=$("to").value;D.products.forEach(p=>{const h=p.history||[];const before=[...h].reverse().find(x=>x[0]<=a),after=[...h].reverse().find(x=>x[0]<=b);let inn=0,out=0,ret=0,prev=null;h.filter(x=>x[0]>=a&&x[0]<=b).forEach(x=>{if(prev!=null){const d=x[1]-prev;d>0?(d>=100?inn+=d:ret+=d):out+=-d}prev=x[1]});const span=Math.max(1,(new Date(b)-new Date(a))/864e5);p.custom={before:before?before[1]:null,change:before&&after?after[1]-before[1]:null,in:inn,out:out,return_in:ret,return_ratio:out?Math.round(ret/out*1000)/10:null,per_day:out/span,partial:!before};});D.summary.custom_in=D.products.reduce((s,p)=>s+p.custom.in,0);D.summary.custom_out=D.products.reduce((s,p)=>s+p.custom.out,0);}
+  if(W==="custom"){const a=$("from").value,b=$("to").value;D.products.forEach(p=>{const h=p.history||[];const before=[...h].reverse().find(x=>x[0]<=a),after=[...h].reverse().find(x=>x[0]<=b);let inn=0,out=0,ret=0,prev=null;h.filter(x=>x[0]>=a&&x[0]<=b).forEach(x=>{if(prev!=null){const d=x[1]-prev;d>0?(inn+=d,d<=99&&(ret+=d)):out+=-d}prev=x[1]});const span=Math.max(1,(new Date(b)-new Date(a))/864e5);p.custom={before:before?before[1]:null,change:before&&after?after[1]-before[1]:null,in:inn,out:out,return_in:ret,return_ratio:out?Math.round(ret/out*1000)/10:null,per_day:out/span,partial:!before};});D.summary.custom_in=D.products.reduce((s,p)=>s+p.custom.in,0);D.summary.custom_out=D.products.reduce((s,p)=>s+p.custom.out,0);}
   const S=D.summary;
   $("cards").innerHTML=[
     [S.products,"মোট প্রোডাক্ট"],[S.total_stock,"মোট স্টক (পিস)"],
