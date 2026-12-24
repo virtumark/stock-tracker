@@ -77,9 +77,8 @@ def main():
                 if prev is not None:
                     d = it["s"] - prev
                     if d > 0:
-                        if d >= 100:
-                            stock_in += d
-                        else:
+                        stock_in += d
+                        if d <= 99:
                             return_in += d
                     else:
                         stock_out += -d
