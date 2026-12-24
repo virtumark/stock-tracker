@@ -68,7 +68,7 @@ def main():
             span = (now["dt"] - base["dt"]).total_seconds() / 86400
             old = base["items"].get(pid)
             window = [s for s in snaps if base["dt"] <= s["dt"] <= now["dt"]] + [now]
-            stock_in = stock_out = 0
+            stock_in = stock_out = return_in = 0
             prev = None
             for s in window:
                 it = s["items"].get(pid)
@@ -78,13 +78,15 @@ def main():
                     d = it["s"] - prev
                     if d > 0:
                         stock_in += d
+                        if d <= 99:
+                            return_in += d
                     else:
                         stock_out += -d
                 prev = it["s"]
             p[key] = {
                 "before": old["s"] if old else None,
                 "change": (cur["s"] - old["s"]) if old else None,
-                "in": stock_in, "out": stock_out,
+                "in": stock_in, "out": stock_out, "return_in": return_in, "return_ratio": round(return_in/stock_out*100,1) if stock_out else None,
                 "per_day": round(stock_out / span, 2) if span >= 0.04 else None,
                 "span_days": round(span, 2),
                 "partial": partial,
